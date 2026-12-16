@@ -4,6 +4,7 @@ package git.artdeell.mojo.prefs.screens;
 import android.Manifest;
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 
@@ -15,6 +16,7 @@ import androidx.preference.PreferenceFragmentCompat;
 import git.artdeell.mojo.LauncherActivity;
 import git.artdeell.mojo.R;
 import git.artdeell.mojo.prefs.LauncherPreferences;
+import git.artdeell.mojo.diagnostics.DiagnosticsActivity;
 
 /**
  * Preference for the main screen, any sub-screen should inherit this class for consistent behavior,
@@ -34,6 +36,16 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         mVisibilityUpdater = this::updateVisibility;
         addPreferencesFromResource(R.xml.pref_main);
         setupNotificationRequestPreference();
+        Preference diagnostics = new Preference(requireContext());
+        diagnostics.setKey("advanced_diagnostics");
+        diagnostics.setTitle(R.string.diagnostics_title);
+        diagnostics.setSummary(R.string.diagnostics_summary);
+        diagnostics.setPersistent(false);
+        diagnostics.setOnPreferenceClickListener(p -> {
+            startActivity(new Intent(requireContext(), DiagnosticsActivity.class));
+            return true;
+        });
+        getPreferenceScreen().addPreference(diagnostics);
     }
 
     private void updateVisibility(){
