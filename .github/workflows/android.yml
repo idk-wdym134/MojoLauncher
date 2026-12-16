@@ -143,10 +143,29 @@ jobs:
             "$tools/aapt" dump badging "$output" > "$RUNNER_TEMP/mj-badging-$variant.txt"
             grep -F "package: name='$EXPECTED_PACKAGE' " "$RUNNER_TEMP/mj-badging-$variant.txt"
             grep -E "^application-label:('?MJLauncher Experimental'?)$" "$RUNNER_TEMP/mj-badging-$variant.txt"
-            "$tools/aapt" dump xmltree "$output" AndroidManifest.xml > "$RUNNER_TEMP/mj-manifest-$variant.txt"
-            grep -F "$EXPECTED_PACKAGE.scoped.gamefolder" "$RUNNER_TEMP/mj-manifest-$variant.txt"
+            echo "Checking document provider authority for $variant"
+            manifest_dump="$RUNNER_TEMP/mj-manifest-$variant.txt"
+            if [[ -x "$tools/aapt2" ]] && "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$output" > "$manifest_dump"; then
+              echo "Manifest decoded using aapt2"
+            elif "$tools/aapt" dump xmltree "$output" AndroidManifest.xml > "$manifest_dump"; then
+              echo "Manifest decoded using aapt"
+            else
+              echo "::error::Unable to decode compiled AndroidManifest.xml for $variant"
+              exit 1
+            fi
+            python3 - "$manifest_dump" "$EXPECTED_PACKAGE.scoped.gamefolder" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          authorities = [line.strip() for line in report.splitlines()
+                         if re.search(r"\bandroid:authorities(?:\([^)]*\))?\s*=", line)]
+          if not any('"' + sys.argv[2] + '"' in line for line in authorities):
+              print("\n".join(authorities) or "No provider authority attributes found")
+              raise SystemExit("Isolated document provider authority not found: " + sys.argv[2])
+          print("Isolated document provider authority verified: " + sys.argv[2])
+          PY
             unzip -tq "$output"
             sha256sum "$output" > "$output.sha256"
+            echo "Signed $variant APK passed package, label, provider and certificate checks"
           done
       - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
