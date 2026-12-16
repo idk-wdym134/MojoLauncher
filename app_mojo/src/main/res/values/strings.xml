@@ -578,4 +578,5 @@
     <string name="diagnostics_unsupported">Live capture requires Android 8 or newer. Process exit history requires Android 11 or newer.</string>
     <string name="diagnostics_export_ok">Diagnostic ZIP exported</string>
     <string name="diagnostics_error">Diagnostic operation failed</string>
+    <string name="experimental_app_name" translatable="false">MJLauncher Experimental</string>
 </resources>

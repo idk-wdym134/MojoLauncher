@@ -21,11 +21,11 @@ def getVersionName = {
     def latestCommit = grgit.log(maxCommits: 1)
     def dateToday = getDate()
     if(currentBranch == null || latestCommit == null) {
-        return "LOCAL-${dateToday}"
+        return "experimental-alpha1.1-local-${dateToday}"
     }else {
         def branchName = currentBranch.getName()
         def commitAbbreviation = latestCommit.abbreviatedId
-        return "justicia-${dateToday}-${commitAbbreviation}-${branchName}"
+        return "experimental-alpha1.1-${dateToday}-${commitAbbreviation}-${branchName}"
     }
 }
 
@@ -78,7 +78,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "git.artdeell.mjlaunch"
+        applicationId "git.artdeell.mjlaunch.experimental"
         minSdkVersion 21
         targetSdkVersion 36
         versionCode getDateSeconds()
@@ -103,13 +103,13 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix '.debug'
+            // Experimental builds use an isolated, stable package ID.
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.customDebug
-            resValue 'string', 'application_package', 'git.artdeell.mjlaunch.debug'
-            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.scoped.gamefolder.debug'
+            resValue 'string', 'application_package', 'git.artdeell.mjlaunch.experimental'
+            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.experimental.scoped.gamefolder'
         }
         proguard {
             initWith debug
@@ -129,8 +129,8 @@ android {
             // defaultConfig already set
             // multiDexEnabled = true
             // debuggable = true
-            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.scoped.gamefolder'
-            resValue 'string', 'application_package', 'git.artdeell.mjlaunch'
+            resValue 'string', 'storageProviderAuthorities', 'git.artdeell.mjlaunch.experimental.scoped.gamefolder'
+            resValue 'string', 'application_package', 'git.artdeell.mjlaunch.experimental'
         }
         gplay {
             initWith release
