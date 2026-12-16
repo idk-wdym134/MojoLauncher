@@ -15,6 +15,7 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
@@ -197,6 +198,13 @@ public class GameRunner {
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
 
+        if (renderer instanceof KryptonRenderSpec) {
+            if (!((KryptonRenderSpec) renderer).prepareLaunch(activity)) {
+                showDialog(activity, R.string.external_krypton_unavailable);
+                return;
+            }
+        }
+
         if (renderer instanceof MobileGLRenderSpec) {
             MobileGLRenderSpec mobileGL = (MobileGLRenderSpec) renderer;
             if (!mobileGL.prepareLaunch(activity)) {
@@ -341,7 +349,8 @@ public class GameRunner {
         Map<String, String> versionEnvMap = versionInfo.environment;
 
         // TODO: this should be decoupled from GameRunner completely
-        if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec) {
+        if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
+                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec) {
             // The validated plugin snapshot must take precedence over generic environment overrides.
             JREUtils.setGameEnvironment(activity, versionEnvMap);
             gameRenderer.setupEnvironment(activity);

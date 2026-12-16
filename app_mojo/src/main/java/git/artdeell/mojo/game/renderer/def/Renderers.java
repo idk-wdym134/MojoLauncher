@@ -2,6 +2,7 @@ package git.artdeell.mojo.game.renderer.def;
 
 public final class Renderers {
     public static final String MOBILEGLUES_RENDERER = "opengles_mobileglues_ext";
+    public static final String KRYPTON_RENDERER = "opengles_krypton_ext";
     public static final String MOBILEGL_RENDERER = "opengles_mobilegl_ext";
     public static final String LTW_RENDERER = "opengles3_ltw";
     public static final String GL4ES_RENDERER = "opengles2";

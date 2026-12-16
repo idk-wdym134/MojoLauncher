@@ -64,6 +64,8 @@
     <string name="mcl_setting_subtitle_javaargs">Be careful, this may make game crash if modified without knowledge.</string>
     <string name="mcl_setting_category_renderer">Renderer</string>
     <string name="mcl_setting_renderer_gles2_4">GL4ES (OpenGL ES 2) - 1.21.4 and lower</string>
+    <string name="mcl_setting_renderer_krypton_ext">Krypton Wrapper (external, experimental)</string>
+    <string name="external_krypton_unavailable">Krypton could not start. Install the supported Krypton Wrapper Release 0.4.5 ARM64 APK or choose another renderer. See latestlog.txt for details.</string>
     <string name="mcl_setting_renderer_mobilegl_ext">MobileGL (external, experimental)</string>
     <string name="external_mobilegl_unavailable">MobileGL could not start. Install the supported English Edition ARM64 APK, save settings in MobileGL, and link the MobileGL folder in launcher settings. See latestlog.txt for the exact error.</string>
     <string name="external_mobilegl_old_game">Enable the SFPEW wrapper in MobileGL for Minecraft 1.16.5 and older, or select another renderer.</string>

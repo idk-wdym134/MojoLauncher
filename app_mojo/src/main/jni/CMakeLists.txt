@@ -44,6 +44,9 @@ target_link_libraries(SDL3-shared PRIVATE mojoexec)
 
 project("MojoLauncher")
 
+add_library(mojokrypton SHARED krypton_bridge.c)
+target_link_libraries(mojokrypton PRIVATE dl log)
+
 add_library(mojort SHARED
         jvm_hooks/emui_iterator_fix_hook.c
         jvm_hooks/java_exec_hooks.c
