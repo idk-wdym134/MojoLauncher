@@ -89,3 +89,10 @@ Any code change to this repository should be submitted as a pull request. The de
 - [alsoft](https://github.com/kcat/openal-soft/) (Audio output library): [GNU Library General Public License](https://github.com/kcat/openal-soft/blob/master/COPYING) and [Modified PFFFT](https://github.com/kcat/openal-soft/blob/master/LICENSE-pffft).
 - [oboe](https://github.com/google/oboe): [Apache License 2.0](https://github.com/google/oboe/blob/main/LICENSE).
 - Thanks to [Mineskin](https://mineskin.eu/) for providing Minecraft avatars.
+
+
+## Experimental Alpha 1.2: External renderer adapter
+
+This fork adds an opt-in MobileGlues renderer to the existing renderer menu. Install the official [MobileGlues APK](https://github.com/MobileGL-Dev/MobileGlues-release/releases) separately. Only the documented official signing certificate, ARM64 ELF library, Android 8+ and a GLES 3 capable device are accepted. The launcher does not bundle MobileGlues binaries or replace OpenLTW, GL4ES, Mesa, ANGLE or Zink. The external adapter uses the existing MojoExec EGL bridge. Native loading and game rendering still require device testing.
+
+MobileGlues settings/cache use `MobileGlues/` under the launcher's game home; the exact directory is recorded in `latestlog.txt`. Shared `/sdcard/MG/config.json` settings from the plugin UI are **not automatically synchronized** in this first adapter. No broad storage permission is added. You can copy an exported `config.json` to the logged directory manually. If the plugin is removed or fails to load, choose a built-in renderer and relaunch. The launcher preserves the experimental application ID and existing signing workflow. No upstream pull request is opened.

@@ -143,6 +143,7 @@
     <queries>
         <package android:name="git.mojo.ffmpeg"/>
         <package android:name="git.mojo.angle"/>
+        <package android:name="com.fcl.plugin.mobileglues"/>
         <package android:name="git.mojo.zink"/>
         <package android:name="git.mojo.mesa"/>
         <package android:name="git.artdeell.mojo"/>

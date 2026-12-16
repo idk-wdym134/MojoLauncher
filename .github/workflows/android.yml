@@ -2,7 +2,7 @@ name: Android CI - Experimental
 
 on:
   push:
-    branches: [feat/advanced-diagnostics]
+    branches: [feat/advanced-diagnostics, feat/external-renderers]
   workflow_dispatch:
 
 env:

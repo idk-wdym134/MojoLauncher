@@ -15,6 +15,7 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.instances.Instance;
 import git.artdeell.mojo.utils.DownloadUtils;
 import git.artdeell.mojo.utils.lifecycle.LifecycleAwareAlertDialog;
@@ -194,6 +195,19 @@ public class GameRunner {
         versionInfo.downloads = null;
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
+
+        if (renderer instanceof MobileGluesRenderSpec) {
+            if (!renderer.compatibleDevice(activity)) {
+                Logger.appendToLog("[ExternalRenderer] MobileGlues plugin unavailable or incompatible.");
+                showDialog(activity, R.string.external_mobileglues_unavailable);
+                return;
+            }
+            if (isCompatContext(versionInfo)) {
+                Logger.appendToLog("[ExternalRenderer] MobileGlues requires a modern Minecraft OpenGL context.");
+                showDialog(activity, R.string.external_mobileglues_old_game);
+                return;
+            }
+        }
 
         if(!versionInfo.disableRendererChecks) {
             // Switch renderer to GL4ES when running a compat context version on LTW
