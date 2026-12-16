@@ -250,6 +250,20 @@ public final class AdvancedDiagnostics {
             zip.write(report(context).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             byte[] buffer = new byte[8192];
+            File mobileGLStatus = new File(context.getFilesDir(), "mobilegl-external/renderer-status.json");
+            if (mobileGLStatus.isFile()) {
+                try (InputStream in = new FileInputStream(mobileGLStatus)) {
+                    zip.putNextEntry(new ZipEntry("mobilegl-renderer-status.json"));
+                    int remaining = 65536;
+                    while (remaining > 0) {
+                        int count = in.read(buffer, 0, Math.min(buffer.length, remaining));
+                        if (count == -1) break;
+                        zip.write(buffer, 0, count);
+                        remaining -= count;
+                    }
+                    zip.closeEntry();
+                } catch (FileNotFoundException ignored) { }
+            }
             for (String name : LOGS) {
                 File file = new File(dir(context), name);
                 if (!file.isFile()) continue;

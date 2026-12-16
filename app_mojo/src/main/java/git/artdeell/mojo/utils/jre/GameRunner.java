@@ -16,6 +16,7 @@ import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
 import git.artdeell.mojo.utils.DownloadUtils;
 import git.artdeell.mojo.utils.lifecycle.LifecycleAwareAlertDialog;
@@ -196,6 +197,18 @@ public class GameRunner {
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
 
+        if (renderer instanceof MobileGLRenderSpec) {
+            MobileGLRenderSpec mobileGL = (MobileGLRenderSpec) renderer;
+            if (!mobileGL.prepareLaunch(activity)) {
+                showDialog(activity, R.string.external_mobilegl_unavailable);
+                return;
+            }
+            if (isCompatContext(versionInfo) && !mobileGL.wrapperEnabled()) {
+                showDialog(activity, R.string.external_mobilegl_old_game);
+                return;
+            }
+        }
+
         if (renderer instanceof MobileGluesRenderSpec) {
             if (!renderer.compatibleDevice(activity)) {
                 Logger.appendToLog("[ExternalRenderer] MobileGlues plugin unavailable or incompatible.");
@@ -328,8 +341,14 @@ public class GameRunner {
         Map<String, String> versionEnvMap = versionInfo.environment;
 
         // TODO: this should be decoupled from GameRunner completely
-        gameRenderer.setupEnvironment(activity);
-        JREUtils.setGameEnvironment(activity, versionEnvMap);
+        if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec) {
+            // The validated plugin snapshot must take precedence over generic environment overrides.
+            JREUtils.setGameEnvironment(activity, versionEnvMap);
+            gameRenderer.setupEnvironment(activity);
+        } else {
+            gameRenderer.setupEnvironment(activity);
+            JREUtils.setGameEnvironment(activity, versionEnvMap);
+        }
         JREUtils.chdir(instance.getGameDirectory().getAbsolutePath());
 
         if(!gameRenderer.maybeSetupRenderer()) {

@@ -5,6 +5,7 @@ import static git.artdeell.mojo.game.renderer.def.Renderers.GL4ES_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.LEGACYZINK_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.LTW_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGLUES_RENDERER;
+import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGL_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER_EXT;
 import static git.artdeell.mojo.game.renderer.def.Renderers.ZINK_RENDERER;
@@ -19,6 +20,7 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MesaRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.prefs.LauncherPreferences;
 
 import java.io.File;
@@ -73,6 +75,7 @@ public class GameRenderer {
             case GL4ES_RENDERER: return new GLESRenderSpec.GL4ESRenderSpec();
             case LTW_RENDERER: return new GLESRenderSpec.LTWRenderSpec();
             case MOBILEGLUES_RENDERER: return new MobileGluesRenderSpec();
+            case MOBILEGL_RENDERER: return new MobileGLRenderSpec();
             case ZINK_RENDERER: return new MesaRenderSpec.ZinkRenderSpec();
             case FREEDRENO_RENDERER: return new MesaRenderSpec.FreedrenoRenderSpec();
             case MESA_RENDERER: return new MesaRenderSpec();
@@ -156,9 +159,9 @@ public class GameRenderer {
     public boolean maybeSetupRenderer() {
         setRendererLibraryPath(Tools.NATIVE_LIB_DIR, currentRenderer.librarySearchPath());
         if (!currentRenderer.setupRenderer()) {
-            if (currentRenderer instanceof MobileGluesRenderSpec) {
+            if (currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec) {
                 // Do not attempt a second native renderer in a potentially initialized namespace.
-                Logger.appendToLog("[ExternalRenderer] MobileGlues load failed; choose another renderer and relaunch.");
+                Logger.appendToLog("[ExternalRenderer] " + currentRenderer.name() + " load failed; choose another renderer and relaunch.");
                 return false;
             }
             Log.e(TAG, "Failed to setup renderer " + currentRenderer.name() + ", falling back to " + FALLBACK_RENDERER);
