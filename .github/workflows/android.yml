@@ -129,11 +129,20 @@ jobs:
             output="out/MJLauncher-Experimental-alpha1.1-$variant.apk"
             "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
-            grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" "$RUNNER_TEMP/mj-cert-$variant.txt"
-            test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/mj-cert-$variant.txt")" -eq 1
+            # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
+            # Require exactly one signer and reject any unexpected signer certificate.
+            grep -Fx "Number of signers: 1" "$RUNNER_TEMP/mj-cert-$variant.txt"
+            python3 - "$RUNNER_TEMP/mj-cert-$variant.txt" "$EXPECTED_CERT_SHA256" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          digests = re.findall(r"^.*?Signer(?: #[0-9]+|:)?\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", report, re.MULTILINE)
+          if not digests or {x.lower() for x in digests} != {sys.argv[2].lower()}:
+              raise SystemExit("APK signer certificate mismatch or missing digest")
+          print("Permanent APK signer certificate verified")
+          PY
             "$tools/aapt" dump badging "$output" > "$RUNNER_TEMP/mj-badging-$variant.txt"
             grep -F "package: name='$EXPECTED_PACKAGE' " "$RUNNER_TEMP/mj-badging-$variant.txt"
-            grep -Fx "application-label:'MJLauncher Experimental'" "$RUNNER_TEMP/mj-badging-$variant.txt"
+            grep -E "^application-label:('?MJLauncher Experimental'?)$" "$RUNNER_TEMP/mj-badging-$variant.txt"
             "$tools/aapt" dump xmltree "$output" AndroidManifest.xml > "$RUNNER_TEMP/mj-manifest-$variant.txt"
             grep -F "$EXPECTED_PACKAGE.scoped.gamefolder" "$RUNNER_TEMP/mj-manifest-$variant.txt"
             unzip -tq "$output"
