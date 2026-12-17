@@ -591,10 +591,4 @@
     <string name="diagnostics_export_ok">Diagnostic ZIP exported</string>
     <string name="diagnostics_error">Diagnostic operation failed</string>
     <string name="experimental_app_name" translatable="false">MJLauncher Experimental</string>
-    <string name="basalt_driver_title">Basalt Vulkan driver (experimental)</string>
-    <string name="basalt_driver_summary">Use the reviewed Basalt v0.2.0 PanVK-kbase shim for MojoExec Vulkan requests. Select Zink or a Vulkan-capable game backend. Restart the game after changing this setting. Device compatibility is unverified.</string>
-    <string name="basalt_driver_install">Install Basalt Driver v0.2.0 (ARM64, Android 9 or newer) first.</string>
-    <string name="basalt_driver_failed">Basalt Vulkan loader preflight failed. Check latestlog.txt or disable Basalt in Experimental Settings and restart the game.</string>
-    <string name="mcl_setting_renderer_vulkan_zink_ext">Zink (external, experimental)</string>
-    <string name="external_zink_unavailable">External Zink could not use the installed Mesa plugin (git.mojo.mesa). Install the compatible ARM64 Mesa plugin, restart the launcher, or select another renderer. See latestlog.txt.</string>
 </resources>

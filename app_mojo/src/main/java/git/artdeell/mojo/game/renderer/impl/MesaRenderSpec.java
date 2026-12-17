@@ -5,7 +5,6 @@ import static android.os.Build.VERSION.SDK_INT;
 import android.content.Context;
 
 import git.artdeell.mojo.Tools;
-import git.artdeell.mojo.Logger;
 import git.artdeell.mojo.game.renderer.RenderSpec;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.utils.plugins.LibraryPlugin;
@@ -134,67 +133,6 @@ public class MesaRenderSpec implements RenderSpec {
             return MojoExec.prepareEgl(provider.resolveAbsolutePath(library()), true, false, 0);
         }
     }
-    /**
-     * Modern external Mesa plugin used as a Zink candidate. Availability is
-     * a library-presence check, not proof of Zink/GPU/WSI compatibility.
-     */
-    public static class ExternalZinkRenderSpec extends ExtMesaRenderSpec {
-        private boolean prepared;
-
-        @Override public String name() {
-            return "Zink (external, experimental)";
-        }
-        @Override public int displayName() {
-            return R.string.mcl_setting_renderer_vulkan_zink_ext;
-        }
-        @Override public String tag() {
-            return Renderers.ZINK_RENDERER_EXT;
-        }
-        @Override public boolean compatibleDevice(Context context) {
-            return SDK_INT >= 29
-                    && GpuUtils.checkVulkanSupport(context.getPackageManager())
-                    && super.compatibleDevice(context);
-        }
-        public boolean prepareLaunch(Context context) {
-            prepared = compatibleDevice(context);
-            if (!prepared) {
-                Logger.appendToLog("[ExternalZink] Mesa plugin or Vulkan support unavailable.");
-                return false;
-            }
-            File egl = new File(super.librarySearchPath(), library());
-            if (!egl.isFile() || !egl.canRead()) {
-                prepared = false;
-                Logger.appendToLog("[ExternalZink] Missing/unreadable external EGL library.");
-                return false;
-            }
-            Logger.appendToLog("[ExternalZink] Using Mesa plugin git.mojo.mesa: " + egl.getAbsolutePath());
-            Logger.appendToLog("[ExternalZink] Basalt requested=" + LauncherPreferences.PREF_BASALT_DRIVER);
-            return true;
-        }
-        @Override public String librarySearchPath() {
-            return prepared ? super.librarySearchPath() : null;
-        }
-        @Override public void setupEnvironment(Context context, Map<String, String> envMap) {
-            if (!prepared) throw new IllegalStateException("External Zink not prepared");
-            super.setupEnvironment(context, envMap);
-            envMap.put("MESA_LOADER_DRIVER_OVERRIDE", "zink");
-            envMap.put("EGL_LOG_LEVEL", "debug");
-            if (!LauncherPreferences.PREF_BASALT_DRIVER) {
-                // Preserve the normal built-in Zink compatibility policy.
-                envMap.put("MESA_GL_VERSION_OVERRIDE", "4.6");
-                envMap.put("MESA_GLSL_VERSION_OVERRIDE", "460");
-            }
-        }
-        @Override public boolean setupRenderer() {
-            if (!prepared) return false;
-            if (!LauncherPreferences.PREF_BASALT_DRIVER) MojoExec.preloadVulkan();
-            boolean ok = super.setupRenderer();
-            Logger.appendToLog("[ExternalZink] EGL library preload " + (ok ? "passed" : "failed")
-                    + "; actual Zink/Vulkan context and presentation still require testing.");
-            return ok;
-        }
-    }
-
     public static class LegacyZinkRenderSpec extends ExtMesaRenderSpec {
         protected String plugin() {
             return LibraryPlugin.ID_ZINK_PLUGIN;

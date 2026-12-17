@@ -146,7 +146,6 @@
         <package android:name="com.fcl.plugin.mobileglues"/>
         <package android:name="top.mobilegl.plugin.ui"/>
         <package android:name="com.bzlzhh.plugin.ngg"/>
-        <package android:name="com.d4urw.basaltdriver"/>
         <package android:name="git.mojo.zink"/>
         <package android:name="git.mojo.mesa"/>
         <package android:name="git.artdeell.mojo"/>

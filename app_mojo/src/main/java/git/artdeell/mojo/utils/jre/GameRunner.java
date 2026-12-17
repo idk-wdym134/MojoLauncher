@@ -16,8 +16,6 @@ import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
-import git.artdeell.mojo.game.renderer.impl.MesaRenderSpec;
-import git.artdeell.mojo.vulkan.BasaltDriver;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
@@ -200,13 +198,6 @@ public class GameRunner {
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
 
-        if (renderer instanceof MesaRenderSpec.ExternalZinkRenderSpec) {
-            if (!((MesaRenderSpec.ExternalZinkRenderSpec) renderer).prepareLaunch(activity)) {
-                showDialog(activity, R.string.external_zink_unavailable);
-                return;
-            }
-        }
-
         if (renderer instanceof KryptonRenderSpec) {
             if (!((KryptonRenderSpec) renderer).prepareLaunch(activity)) {
                 showDialog(activity, R.string.external_krypton_unavailable);
@@ -359,29 +350,13 @@ public class GameRunner {
 
         // TODO: this should be decoupled from GameRunner completely
         if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
-                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec
-                || gameRenderer.getCurrentRenderer() instanceof MesaRenderSpec.ExternalZinkRenderSpec) {
+                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec) {
             // The validated plugin snapshot must take precedence over generic environment overrides.
             JREUtils.setGameEnvironment(activity, versionEnvMap);
             gameRenderer.setupEnvironment(activity);
         } else {
             gameRenderer.setupEnvironment(activity);
             JREUtils.setGameEnvironment(activity, versionEnvMap);
-        }
-        if (LauncherPreferences.PREF_BASALT_DRIVER) {
-            // Set up the reviewed loader-style shim, not the Android HAL
-            // injection path. Do not silently fall back to another Vulkan ICD.
-            if (!BasaltDriver.prepare(activity)) {
-                showDialog(activity, R.string.basalt_driver_failed);
-                return;
-            }
-            String selectedTag = gameRenderer.getCurrentRenderer().tag();
-            if (Renderers.ZINK_RENDERER.equals(selectedTag) || Renderers.ZINK_RENDERER_EXT.equals(selectedTag)
-                    || Renderers.LEGACYZINK_RENDERER.equals(selectedTag)) {
-                android.system.Os.unsetenv("MESA_GL_VERSION_OVERRIDE");
-                android.system.Os.unsetenv("MESA_GLSL_VERSION_OVERRIDE");
-                Logger.appendToLog("[Basalt] Zink: GL version overrides disabled for this test.");
-            }
         }
         JREUtils.chdir(instance.getGameDirectory().getAbsolutePath());
 

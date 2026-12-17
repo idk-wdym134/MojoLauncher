@@ -10,7 +10,6 @@ import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGL_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER_EXT;
 import static git.artdeell.mojo.game.renderer.def.Renderers.ZINK_RENDERER;
-import static git.artdeell.mojo.game.renderer.def.Renderers.ZINK_RENDERER_EXT;
 
 import android.content.Context;
 import android.system.ErrnoException;
@@ -79,13 +78,13 @@ public class GameRenderer {
             case LTW_RENDERER: return new GLESRenderSpec.LTWRenderSpec();
             case MOBILEGLUES_RENDERER: return new MobileGluesRenderSpec();
             case KRYPTON_RENDERER: return new KryptonRenderSpec();
-            // Compatibility with saved renderer IDs from experimental Alpha 1.9 only.
+            // Compatibility with saved renderer IDs from retired experiments.
+            case "vulkan_zink_ext":
             case "virgl_modern":
                 Log.w(TAG, "Retired experimental renderer selected; using OpenLTW");
                 return new GLESRenderSpec.LTWRenderSpec();
             case MOBILEGL_RENDERER: return new MobileGLRenderSpec();
             case ZINK_RENDERER: return new MesaRenderSpec.ZinkRenderSpec();
-            case ZINK_RENDERER_EXT: return new MesaRenderSpec.ExternalZinkRenderSpec();
             case FREEDRENO_RENDERER: return new MesaRenderSpec.FreedrenoRenderSpec();
             case MESA_RENDERER: return new MesaRenderSpec();
             case MESA_RENDERER_EXT: return new MesaRenderSpec.ExtMesaRenderSpec();
@@ -168,9 +167,8 @@ public class GameRenderer {
     public boolean maybeSetupRenderer() {
         setRendererLibraryPath(Tools.NATIVE_LIB_DIR, currentRenderer.librarySearchPath());
         if (!currentRenderer.setupRenderer()) {
-            if (LauncherPreferences.PREF_BASALT_DRIVER || currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec
-                    || currentRenderer instanceof KryptonRenderSpec
-                    || currentRenderer instanceof MesaRenderSpec.ExternalZinkRenderSpec) {
+            if (currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec
+                    || currentRenderer instanceof KryptonRenderSpec) {
                 // Do not attempt a second native renderer in a potentially initialized namespace.
                 Logger.appendToLog("[ExternalRenderer] " + currentRenderer.name() + " load failed; choose another renderer and relaunch.");
                 return false;
