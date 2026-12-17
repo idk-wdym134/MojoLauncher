@@ -10,6 +10,7 @@ import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGL_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER_EXT;
 import static git.artdeell.mojo.game.renderer.def.Renderers.ZINK_RENDERER;
+import static git.artdeell.mojo.game.renderer.def.Renderers.ZINK_RENDERER_EXT;
 
 import android.content.Context;
 import android.content.res.Resources;
@@ -43,7 +44,7 @@ public class RendererCache {
         Resources resources = context.getResources();
         // This is the list that controls em all!
         String[] renderers = {
-                GL4ES_RENDERER, LTW_RENDERER, MOBILEGLUES_RENDERER, MOBILEGL_RENDERER, KRYPTON_RENDERER, ZINK_RENDERER, FREEDRENO_RENDERER, MESA_RENDERER, MESA_RENDERER_EXT, LEGACYZINK_RENDERER
+                GL4ES_RENDERER, LTW_RENDERER, MOBILEGLUES_RENDERER, MOBILEGL_RENDERER, KRYPTON_RENDERER, ZINK_RENDERER, ZINK_RENDERER_EXT, FREEDRENO_RENDERER, MESA_RENDERER, MESA_RENDERER_EXT, LEGACYZINK_RENDERER
         };
         ArrayList<String> rendererIds = new ArrayList<>(renderers.length);
         ArrayList<String> rendererNames = new ArrayList<>(rendererIds);

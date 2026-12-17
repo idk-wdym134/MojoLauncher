@@ -16,6 +16,7 @@ import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MesaRenderSpec;
 import git.artdeell.mojo.vulkan.BasaltDriver;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
@@ -199,6 +200,13 @@ public class GameRunner {
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
 
+        if (renderer instanceof MesaRenderSpec.ExternalZinkRenderSpec) {
+            if (!((MesaRenderSpec.ExternalZinkRenderSpec) renderer).prepareLaunch(activity)) {
+                showDialog(activity, R.string.external_zink_unavailable);
+                return;
+            }
+        }
+
         if (renderer instanceof KryptonRenderSpec) {
             if (!((KryptonRenderSpec) renderer).prepareLaunch(activity)) {
                 showDialog(activity, R.string.external_krypton_unavailable);
@@ -351,7 +359,8 @@ public class GameRunner {
 
         // TODO: this should be decoupled from GameRunner completely
         if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
-                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec) {
+                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec
+                || gameRenderer.getCurrentRenderer() instanceof MesaRenderSpec.ExternalZinkRenderSpec) {
             // The validated plugin snapshot must take precedence over generic environment overrides.
             JREUtils.setGameEnvironment(activity, versionEnvMap);
             gameRenderer.setupEnvironment(activity);
@@ -367,7 +376,8 @@ public class GameRunner {
                 return;
             }
             String selectedTag = gameRenderer.getCurrentRenderer().tag();
-            if (Renderers.ZINK_RENDERER.equals(selectedTag) || Renderers.LEGACYZINK_RENDERER.equals(selectedTag)) {
+            if (Renderers.ZINK_RENDERER.equals(selectedTag) || Renderers.ZINK_RENDERER_EXT.equals(selectedTag)
+                    || Renderers.LEGACYZINK_RENDERER.equals(selectedTag)) {
                 android.system.Os.unsetenv("MESA_GL_VERSION_OVERRIDE");
                 android.system.Os.unsetenv("MESA_GLSL_VERSION_OVERRIDE");
                 Logger.appendToLog("[Basalt] Zink: GL version overrides disabled for this test.");
