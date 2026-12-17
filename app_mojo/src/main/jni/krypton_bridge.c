@@ -1,8 +1,10 @@
 #include <jni.h>
 #include <EGL/egl.h>
+#include <GLES3/gl3.h>
 #include <android/log.h>
 #include <dlfcn.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define TAG "KryptonBridge"
@@ -22,6 +24,10 @@ static EglCreate real_create;
 static EglDestroy real_destroy;
 static EglCurrent real_current;
 static bool ready;
+typedef void (GL_APIENTRYP VertexAttribDivisorProc)(GLuint index, GLuint divisor);
+typedef EGLContext (EGLAPIENTRY *EglGetCurrentContextProc)(void);
+static VertexAttribDivisorProc vertex_attrib_divisor;
+static EglGetCurrentContextProc real_get_current_context;
 
 static void *system_gles_proc(const char *name) {
     if (!name) return NULL;
@@ -30,9 +36,25 @@ static void *system_gles_proc(const char *name) {
     return proc;
 }
 
+/* GL core and GLES3 have the same glVertexAttribDivisor signature and semantics.
+ * Export the shim as well as expose it through GLX/EGL lookup, since LWJGL may
+ * use dlsym on the renderer handle. Never fall back for arbitrary GL functions.
+ */
+EXPORT void GL_APIENTRY glVertexAttribDivisor(GLuint index, GLuint divisor) {
+    if (!vertex_attrib_divisor || !real_get_current_context
+            || real_get_current_context() == EGL_NO_CONTEXT) {
+        __android_log_print(ANDROID_LOG_FATAL, TAG,
+                            "glVertexAttribDivisor unavailable or EGL context not current");
+        abort();
+    }
+    vertex_attrib_divisor(index, divisor);
+}
+
 static Proc wrapper_proc(const char *name) {
     if (!ready || !name) return NULL;
-    // Do not let desktop GL requests accidentally resolve to the system GLES driver.
+    if (strcmp(name, "glVertexAttribDivisor") == 0)
+        return vertex_attrib_divisor ? (Proc) glVertexAttribDivisor : NULL;
+    // Do not let unrelated desktop GL requests resolve to the system GLES driver.
     return (Proc) dlsym(wrapper_handle, name);
 }
 
@@ -85,7 +107,8 @@ Java_git_artdeell_mojo_game_renderer_impl_KryptonRenderSpec_nativePrepare(
     real_create = (EglCreate) dlsym(egl_handle, "eglCreateContext");
     real_destroy = (EglDestroy) dlsym(egl_handle, "eglDestroyContext");
     real_current = (EglCurrent) dlsym(egl_handle, "eglMakeCurrent");
-    if (!real_get_proc || !real_create || !real_destroy || !real_current) {
+    real_get_current_context = (EglGetCurrentContextProc) dlsym(egl_handle, "eglGetCurrentContext");
+    if (!real_get_proc || !real_create || !real_destroy || !real_current || !real_get_current_context) {
         __android_log_print(ANDROID_LOG_ERROR, TAG, "Required system EGL symbols missing");
         return JNI_FALSE;
     }
@@ -109,6 +132,16 @@ Java_git_artdeell_mojo_game_renderer_impl_KryptonRenderSpec_nativePrepare(
     typedef void (*SetGetProc)(void *(*)(const char *));
     SetGetProc set_getproc = (SetGetProc) dlsym(wrapper_handle, "set_getprocaddress");
     if (set_getproc) set_getproc(system_gles_proc);
+
+    vertex_attrib_divisor = (VertexAttribDivisorProc) dlsym(wrapper_handle, "glVertexAttribDivisor");
+    if (vertex_attrib_divisor) {
+        __android_log_print(ANDROID_LOG_INFO, TAG, "glVertexAttribDivisor: Krypton export");
+    } else {
+        vertex_attrib_divisor = (VertexAttribDivisorProc) system_gles_proc("glVertexAttribDivisor");
+        __android_log_print(vertex_attrib_divisor ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, TAG,
+                            "glVertexAttribDivisor: %s",
+                            vertex_attrib_divisor ? "GLES3 fallback resolved" : "no symbol found");
+    }
     ready = true;
     __android_log_print(ANDROID_LOG_INFO, TAG, "Krypton GL and system EGL bridge ready");
     return JNI_TRUE;

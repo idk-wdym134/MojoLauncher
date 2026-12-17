@@ -45,6 +45,36 @@ jobs:
           name: mesa-aar
           path: app_mojo/libs
 
+      - name: Probe existing Mesa AAR for VirGL client indicators
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          needles = (b'virpipe', b'virgl', b'VTEST_SOCKET_NAME')
+          found = {n: False for n in needles}
+          libs = 0
+          for p in Path('app_mojo/libs').glob('*.aar'):
+              if 'mesa' not in p.name.lower():
+                  continue
+              with zipfile.ZipFile(p) as z:
+                  for entry in z.namelist():
+                      if not (entry.startswith('jni/arm64-v8a/') and entry.endswith('.so')):
+                          continue
+                      libs += 1
+                      with z.open(entry) as src:
+                          tail = b''
+                          while chunk := src.read(1024 * 1024):
+                              data = tail + chunk
+                              for n in needles:
+                                  found[n] |= n in data
+                              tail = data[-64:]
+          print('ARM64 Mesa libraries inspected:', libs)
+          for n, present in found.items():
+              print(n.decode() + ': ' + ('string present' if present else 'not detected'))
+          print('String checks are heuristic only, not evidence of a working Virpipe client.')
+          PY
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.5"
@@ -126,7 +156,7 @@ jobs:
           mkdir -p out
           for variant in full noruntime; do
             input="app_mojo/build/outputs/apk/$variant/debug/app_mojo-$variant-debug.apk"
-            output="out/MJLauncher-Experimental-alpha1.4-$variant.apk"
+            output="out/MJLauncher-Experimental-alpha1.5-$variant.apk"
             "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
             # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
@@ -170,18 +200,18 @@ jobs:
       - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.4-full
+          name: MJLauncher-Experimental-alpha1.5-full
           path: |
-            out/MJLauncher-Experimental-alpha1.4-full.apk
-            out/MJLauncher-Experimental-alpha1.4-full.apk.sha256
+            out/MJLauncher-Experimental-alpha1.5-full.apk
+            out/MJLauncher-Experimental-alpha1.5-full.apk.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Upload signed Experimental APK (No runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.4-noruntime
+          name: MJLauncher-Experimental-alpha1.5-noruntime
           path: |
-            out/MJLauncher-Experimental-alpha1.4-noruntime.apk
-            out/MJLauncher-Experimental-alpha1.4-noruntime.apk.sha256
+            out/MJLauncher-Experimental-alpha1.5-noruntime.apk
+            out/MJLauncher-Experimental-alpha1.5-noruntime.apk.sha256
           if-no-files-found: error
           retention-days: 7
