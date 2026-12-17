@@ -13,6 +13,15 @@ endif()
 
 add_subdirectory(mojoexec)
 
+# Keep the pinned MojoExec submodule unchanged. Route all its existing Vulkan
+# consumers through an opt-in direct-loader adapter, preserving the original
+# implementation when Basalt is disabled.
+get_target_property(MJ_MOJOEXEC_SOURCE_DIR mojoexec SOURCE_DIR)
+set_property(SOURCE "${MJ_MOJOEXEC_SOURCE_DIR}/vulkan_loader.c"
+        TARGET_DIRECTORY mojoexec APPEND PROPERTY COMPILE_DEFINITIONS
+        mojoexec_acq_vulkan_handle=mojoexec_acq_vulkan_handle_standard)
+target_sources(mojoexec PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/basalt_vulkan.c")
+
 # ------   GLFW   ------
 
 set(GLFW_BUILD_WAYLAND  OFF CACHE BOOL "" FORCE)

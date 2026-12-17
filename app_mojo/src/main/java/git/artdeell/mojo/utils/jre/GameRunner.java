@@ -16,6 +16,7 @@ import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
+import git.artdeell.mojo.vulkan.BasaltDriver;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
@@ -357,6 +358,20 @@ public class GameRunner {
         } else {
             gameRenderer.setupEnvironment(activity);
             JREUtils.setGameEnvironment(activity, versionEnvMap);
+        }
+        if (LauncherPreferences.PREF_BASALT_DRIVER) {
+            // Set up the reviewed loader-style shim, not the Android HAL
+            // injection path. Do not silently fall back to another Vulkan ICD.
+            if (!BasaltDriver.prepare(activity)) {
+                showDialog(activity, R.string.basalt_driver_failed);
+                return;
+            }
+            String selectedTag = gameRenderer.getCurrentRenderer().tag();
+            if (Renderers.ZINK_RENDERER.equals(selectedTag) || Renderers.LEGACYZINK_RENDERER.equals(selectedTag)) {
+                android.system.Os.unsetenv("MESA_GL_VERSION_OVERRIDE");
+                android.system.Os.unsetenv("MESA_GLSL_VERSION_OVERRIDE");
+                Logger.appendToLog("[Basalt] Zink: GL version overrides disabled for this test.");
+            }
         }
         JREUtils.chdir(instance.getGameDirectory().getAbsolutePath());
 

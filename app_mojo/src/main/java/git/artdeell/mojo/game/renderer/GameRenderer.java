@@ -166,7 +166,7 @@ public class GameRenderer {
     public boolean maybeSetupRenderer() {
         setRendererLibraryPath(Tools.NATIVE_LIB_DIR, currentRenderer.librarySearchPath());
         if (!currentRenderer.setupRenderer()) {
-            if (currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec
+            if (LauncherPreferences.PREF_BASALT_DRIVER || currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec
                     || currentRenderer instanceof KryptonRenderSpec) {
                 // Do not attempt a second native renderer in a potentially initialized namespace.
                 Logger.appendToLog("[ExternalRenderer] " + currentRenderer.name() + " load failed; choose another renderer and relaunch.");
