@@ -81,7 +81,7 @@ static void *gl_symbol(struct egl_api *e, void *lib, const char *name) {
     if (!name) { printf("Missing GL symbol %s\n", #name); goto done; }
 
 static int run_case(struct egl_api *e, void *lib, EGLDisplay d,
-                    const char *egl_ext, int modern, int guest,
+                    const char *egl_ext, int modern, int guest, int android_window,
                     const struct test_case *t) {
     EGLSurface s = EGL_NO_SURFACE;
     EGLContext ctx = EGL_NO_CONTEXT;
@@ -90,9 +90,10 @@ static int run_case(struct egl_api *e, void *lib, EGLDisplay d,
     int ok = 0, current = 0;
     const EGLenum api = t->es ? EGL_OPENGL_ES_API : EGL_OPENGL_API;
     EGLint bit = t->es ? (t->major >= 3 ? EGL_OPENGL_ES3_BIT_KHR : EGL_OPENGL_ES2_BIT) : EGL_OPENGL_BIT;
-    EGLint preferred[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, bit,
+    EGLint surface_bits = EGL_PBUFFER_BIT | (android_window ? EGL_WINDOW_BIT : 0);
+    EGLint preferred[] = {EGL_SURFACE_TYPE, surface_bits, EGL_RENDERABLE_TYPE, bit,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
-    EGLint minimal[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, bit, EGL_NONE};
+    EGLint minimal[] = {EGL_SURFACE_TYPE, surface_bits, EGL_RENDERABLE_TYPE, bit, EGL_NONE};
     const EGLint pb[] = {EGL_WIDTH, 32, EGL_HEIGHT, 32, EGL_NONE};
     EGLint attrs[9], n = 0;
     printf("\n=== %s ===\n", t->label);
@@ -116,6 +117,10 @@ static int run_case(struct egl_api *e, void *lib, EGLDisplay d,
     e->GetConfigAttrib(d, cfg, EGL_RENDERABLE_TYPE, &renderable);
     e->GetConfigAttrib(d, cfg, EGL_SURFACE_TYPE, &surface);
     printf("EGL_CONFIG_ID=%d RENDERABLE=0x%x SURFACE=0x%x\n", id, renderable, surface);
+    if (android_window && !(surface & EGL_WINDOW_BIT)) {
+        puts("UNAVAILABLE: Android window-capable config missing");
+        goto done;
+    }
     s = e->CreatePbufferSurface(d, cfg, pb);
     if (s == EGL_NO_SURFACE)
         printf("eglCreatePbufferSurface failed: 0x%04x\n", e->GetError());
@@ -181,7 +186,12 @@ static int run_case(struct egl_api *e, void *lib, EGLDisplay d,
     /* Core GL disallows glGetString(GL_EXTENSIONS); use indexed enumeration. */
     const char *wanted[] = {"GL_ARB_instanced_arrays", "GL_ARB_draw_instanced",
         "GL_ARB_vertex_array_object", "GL_ARB_framebuffer_object",
-        "GL_ARB_texture_storage", "GL_EXT_texture_storage", "GL_KHR_debug"};
+        "GL_ARB_texture_storage", "GL_EXT_texture_storage", "GL_KHR_debug",
+        "GL_ARB_uniform_buffer_object", "GL_ARB_depth_buffer_float",
+        "GL_ARB_texture_compression_rgtc", "GL_EXT_framebuffer_sRGB",
+        "GL_NV_conditional_render", "GL_ARB_texture_multisample",
+        "GL_ARB_depth_clamp", "GL_ARB_blend_func_extended", "GL_ARB_timer_query",
+        "GL_EXT_texture_compression_s3tc", "GL_EXT_texture_compression_rgtc"};
     int present[sizeof(wanted)/sizeof(wanted[0])] = {0};
     PFNGLGETSTRINGIPROC get_indexed = (PFNGLGETSTRINGIPROC)gl_symbol(e, lib, "glGetStringi");
     if (actual_major >= 3 && get_indexed) {
@@ -247,10 +257,11 @@ done:
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
-    if (argc != 3 || (strcmp(argv[1], "native") && strcmp(argv[1], "virpipe"))) {
-        fprintf(stderr, "usage: %s native|virpipe EGL_LIBRARY\n", argv[0]); return 2;
+    if (argc != 3 || (strcmp(argv[1], "native") && strcmp(argv[1], "virpipe") && strcmp(argv[1], "virpipe-android"))) {
+        fprintf(stderr, "usage: %s native|virpipe|virpipe-android EGL_LIBRARY\n", argv[0]); return 2;
     }
-    int guest = !strcmp(argv[1], "virpipe");
+    int android_window = !strcmp(argv[1], "virpipe-android");
+    int guest = !strcmp(argv[1], "virpipe") || android_window;
     printf("MODE=%s EGL_LIBRARY=%s\n", argv[1], argv[2]);
     void *lib = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { printf("dlopen failed: %s\n", dlerror()); return 2; }
@@ -271,7 +282,7 @@ int main(int argc, char **argv) {
     EGL_LOAD(DestroySurface, PFNEGLDESTROYSURFACEPROC);
     EGL_LOAD(Terminate, PFNEGLTERMINATEPROC);
     EGLDisplay d = EGL_NO_DISPLAY;
-    if (guest) {
+    if (guest && !android_window) {
         PFNEGLGETPLATFORMDISPLAYEXTPROC p =
             (PFNEGLGETPLATFORMDISPLAYEXTPROC)e.GetProcAddress("eglGetPlatformDisplayEXT");
         if (p) {
@@ -294,7 +305,7 @@ int main(int argc, char **argv) {
     int passed = 0, attempted = 0, target = 0;
     for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
         if (!guest && !cases[i].es) continue;
-        int ok = run_case(&e, lib, d, ext, modern, guest, &cases[i]);
+        int ok = run_case(&e, lib, d, ext, modern, guest, android_window, &cases[i]);
         ++attempted;
         passed += ok;
         if (cases[i].target) target = ok;
@@ -303,6 +314,7 @@ int main(int argc, char **argv) {
     e.Terminate(d);
     dlclose(lib);
     if (guest) {
+        if (android_window && target) puts("PASS: Android EGL window-capable config (pbuffer tested; no actual window swap)");
         puts(target ? "PASS: Virpipe desktop GL 3.3 core + instancing + render/readback"
                     : "TARGET: Virpipe desktop GL 3.3 core not passed");
         return target ? 0 : 1;

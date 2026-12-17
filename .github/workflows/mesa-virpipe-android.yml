@@ -48,6 +48,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 1f46bee912756baec5650619e094b559ad096376
           test "$(cat VERSION)" = 26.2.2
+          python3 "$GITHUB_WORKSPACE/tools/virgl-context/trace_mesa.py" .
           export TARGET_TRIPLE=aarch64-linux-android30 MESON_CPU_FAMILY=aarch64 MESON_CPU=armv8
           envsubst <build-android/crossfile >"$RUNNER_TEMP/mesa-cross.ini"
           python3 -c 'import yaml, mako, packaging, markdown'
@@ -100,16 +101,16 @@ jobs:
           fi
           printf '%s\n' 'Mesa 26.2.2: whitebelyash/mesa-unified@1f46bee912756baec5650619e094b559ad096376' \
             'Android API 30 ARM64, Virpipe + Softpipe, GLES2 enabled, no GL version override.' \
-            'Device-side EGL pbuffer test only. Not a launcher renderer or installable APK.' > "$package/BUILD-NOTES.txt"
+            'Device-side EGL pbuffer and Android window-config preflight; no GL version override.' > "$package/BUILD-NOTES.txt"
           mkdir -p "$GITHUB_WORKSPACE/out"
-          tar -C "$package" -czf "$GITHUB_WORKSPACE/out/mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz" .
+          tar -C "$package" -czf "$GITHUB_WORKSPACE/out/mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64.tar.gz" .
           cd "$GITHUB_WORKSPACE/out"
-          sha256sum mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz > mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz.sha256
+          sha256sum mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64.tar.gz > mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64.tar.gz.sha256
 
       - name: Upload Mesa client and smoke test
         uses: actions/upload-artifact@v4
         with:
-          name: mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64
+          name: mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64
           path: out/
           if-no-files-found: error
           retention-days: 7
