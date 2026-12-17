@@ -1,10 +1,6 @@
 name: Mesa Virpipe ARM64 - Bring-up
 on:
-  push:
-    branches: [feat/external-renderers]
-    paths:
-      - '.github/workflows/mesa-virpipe-android.yml'
-      - 'tools/virgl/**'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -61,7 +57,7 @@ jobs:
             -Dplatform-sdk-version=30 -Dandroid-stub=true -Dandroid-libbacktrace=disabled \
             -Dbuildtype=release -Dstrip=true -Dxlib-lease=disabled \
             -Degl=enabled -Degl-lib-suffix=_mesa -Dopengl=true \
-            -Dglx=disabled -Dgles1=disabled -Dgles2=disabled -Dgbm=disabled \
+            -Dglx=disabled -Dgles1=disabled -Dgles2=enabled -Dgles-lib-suffix=_mesa -Dgbm=disabled \
             -Dglvnd=disabled -Dgallium-drivers=virgl,softpipe -Dvulkan-drivers= \
             -Dllvm=disabled -Ddraw-use-llvm=false -Dgallium-va=disabled \
             -Dxmlconfig=disabled -Dexpat=disabled -Dallow-fallback-for=libdrm
@@ -77,6 +73,7 @@ jobs:
           package="$RUNNER_TEMP/client"
           mkdir -p "$package/lib" "$package/bin" "$package/licenses"
           test -f "$stage/lib/libEGL_mesa.so"
+          test -f "$stage/lib/libGLESv2_mesa.so"
           test -f "$stage/lib/libgallium_dri.so"
           # Flatten the runtime ELF libraries while preserving SONAME aliases.
           find "$stage/lib" -maxdepth 1 -name '*.so*' -exec cp -L -t "$package/lib" {} +
@@ -102,17 +99,17 @@ jobs:
             done
           fi
           printf '%s\n' 'Mesa 26.2.2: whitebelyash/mesa-unified@1f46bee912756baec5650619e094b559ad096376' \
-            'Android API 30 ARM64, Virpipe + Softpipe, no GL version override.' \
+            'Android API 30 ARM64, Virpipe + Softpipe, GLES2 enabled, no GL version override.' \
             'Device-side EGL pbuffer test only. Not a launcher renderer or installable APK.' > "$package/BUILD-NOTES.txt"
           mkdir -p "$GITHUB_WORKSPACE/out"
-          tar -C "$package" -czf "$GITHUB_WORKSPACE/out/mesa-virpipe-26.2.2-android-arm64.tar.gz" .
+          tar -C "$package" -czf "$GITHUB_WORKSPACE/out/mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz" .
           cd "$GITHUB_WORKSPACE/out"
-          sha256sum mesa-virpipe-26.2.2-android-arm64.tar.gz > mesa-virpipe-26.2.2-android-arm64.tar.gz.sha256
+          sha256sum mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz > mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64.tar.gz.sha256
 
       - name: Upload Mesa client and smoke test
         uses: actions/upload-artifact@v4
         with:
-          name: mesa-virpipe-26.2.2-android-arm64
+          name: mesa-virpipe-26.2.2-gles-alpha1.8-android-arm64
           path: out/
           if-no-files-found: error
           retention-days: 7

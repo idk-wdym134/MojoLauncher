@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class VirglDiagnosticActivity extends AppCompatActivity {
     private static final String ASSET = "virgl-diagnostic/";
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
-    private static final int LOG_LIMIT = 48 * 1024;
+    private static final int LOG_LIMIT = 96 * 1024;
     private Button start, copy, share;
     private TextView output;
     private Thread worker;
@@ -38,16 +38,16 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("VirGL Modern context diagnostic | Alpha 1.7");
+        setTitle("VirGL Modern capability diagnostic | Alpha 1.8");
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         page.setPadding(pad, pad, pad, pad);
         TextView info = new TextView(this);
-        info.setText("VirGL 1.3.0 + Mesa 26.2.2 / ARM64 / GL and GLES context matrix.\nClose Minecraft before testing. This does not enable or change the game renderer.");
+        info.setText("VirGL 1.3.0 + Mesa 26.2.2 / ARM64 / VTest capsets and GL/GLES context matrix.\nClose Minecraft before testing. This does not enable or change the game renderer.");
         page.addView(info);
         start = new Button(this);
-        start.setText("Run VirGL context matrix");
+        start.setText("Run VirGL capability test");
         start.setOnClickListener(v -> begin());
         page.addView(start);
         copy = new Button(this);
@@ -80,7 +80,7 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
         setContentView(page);
         File previous = new File(getFilesDir(), "virgl-diagnostic-last.txt");
         if (previous.isFile()) {
-            try { report = tail(previous, LOG_LIMIT * 3); } catch (IOException ignored) {}
+            try { report = tail(previous, LOG_LIMIT * 5); } catch (IOException ignored) {}
         }
         output.setText(report);
         if (!supported()) {
@@ -142,26 +142,47 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
         for (String key : new String[] {"LD_PRELOAD", "LD_AUDIT", "EGL_PLATFORM",
                 "GALLIUM_DRIVER", "LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
                 "MESA_GLSL_VERSION_OVERRIDE", "MESA_GLES_VERSION_OVERRIDE", "MESA_EXTENSION_OVERRIDE",
-                "MESA_LOADER_DRIVER_OVERRIDE", "VIRGL_DEBUG", "EGL_LOG_LEVEL",
+                "MESA_LOADER_DRIVER_OVERRIDE", "VIRGL_DEBUG", "EGL_LOG_LEVEL", "MESA_DEBUG", "VREND_DEBUG",
                 "MESA_ANDROID_NO_KMS_SWRAST", "VTEST_SOCKET_NAME"}) env.remove(key);
         env.put("LD_LIBRARY_PATH", dir.getAbsolutePath());
         env.put("TMPDIR", dir.getAbsolutePath());
         return b;
     }
+    private static Process startHost(File dir, File log, File exe, String socket)
+            throws IOException, InterruptedException {
+        ProcessBuilder server = process(dir, log, exe.getAbsolutePath(),
+            "--no-fork", "--use-egl-surfaceless", "--use-gles", "--socket-path", socket);
+        server.environment().put("EGL_LOG_LEVEL", "debug");
+        Process host = server.start();
+        try {
+            File socketFile = new File(socket);
+            for (int i = 0; !socketFile.exists(); i++) {
+                if (!host.isAlive()) throw new IOException("VTest host exited before socket: " + host.exitValue());
+                if (i >= 100) throw new IOException("VTest socket startup timed out");
+                Thread.sleep(100);
+            }
+            return host;
+        } catch (IOException | InterruptedException e) {
+            stop(host);
+            throw e;
+        }
+    }
+
     private static String runDiagnostic(Context context) {
-        StringBuilder text = new StringBuilder("Alpha 1.7 | VirGL Modern 1.3.0 + Mesa Virpipe 26.2.2\n")
+        StringBuilder text = new StringBuilder("Alpha 1.8 | VirGL Modern 1.3.0 + Mesa Virpipe 26.2.2\n")
             .append("Device: ").append(Build.MODEL).append(" / API ").append(Build.VERSION.SDK_INT).append('\n')
             .append("Native GLES and Virpipe context matrix; no version override.\n")
-            .append("Pinned Mesa was built with GLES2 disabled; guest GLES may be unavailable.\n")
-            .append("Native EGL probe is separate from negotiated VTest capabilities.\n");
-        File root = null, hostLog = null, clientLog = null, nativeLog = null;
-        Process host = null, client = null, nativeProbe = null;
+            .append("Mesa rebuilt with GLES2 enabled; actual guest support is tested, not assumed.\n")
+            .append("Native EGL probe, independent VTest wire capsets, and actual Mesa negotiation are separate.\n");
+        File root = null, hostLog = null, clientLog = null, nativeLog = null, capsLog = null, capsHostLog = null;
+        Process host = null, client = null, nativeProbe = null, capsHost = null, capsClient = null;
         try {
             File nativeDir = new File(context.getApplicationInfo().nativeLibraryDir);
             File hostExe = new File(nativeDir, "libmjvirgl_host.so");
             File probe = new File(nativeDir, "libmjvirgl_context.so");
-            if (!hostExe.isFile() || !probe.isFile())
-                throw new IOException("Diagnostic native executables are missing; use the signed Alpha 1.7 CI APK");
+            File capsExe = new File(nativeDir, "libmjvirgl_caps.so");
+            if (!hostExe.isFile() || !probe.isFile() || !capsExe.isFile())
+                throw new IOException("Diagnostic native executables are missing; use the signed Alpha 1.8 CI APK");
             root = Files.createTempDirectory(context.getCacheDir().toPath(), "vg").toFile();
             File hostDir = new File(root, "h");
             File clientDir = new File(root, "c");
@@ -171,11 +192,13 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
                 throw new IOException("Unix socket path too long");
             for (String lib : new String[] {"libvirglrenderer.so.1", "libepoxy.so.0"})
                 extract(context, "host/" + lib, new File(hostDir, lib));
-            for (String lib : new String[] {"libEGL_mesa.so", "libgallium_dri.so", "libdrm.so"})
+            for (String lib : new String[] {"libEGL_mesa.so", "libGLESv2_mesa.so", "libgallium_dri.so", "libdrm.so"})
                 extract(context, "client/" + lib, new File(clientDir, lib));
             hostLog = new File(root, "host.log");
             clientLog = new File(root, "client.log");
             nativeLog = new File(root, "native.log");
+            capsLog = new File(root, "caps.log");
+            capsHostLog = new File(root, "caps-host.log");
             try {
                 nativeProbe = process(hostDir, nativeLog, probe.getAbsolutePath(), "native", "libEGL.so").start();
                 if (nativeProbe.waitFor(30, TimeUnit.SECONDS))
@@ -187,15 +210,23 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
                 stop(nativeProbe);
             }
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            ProcessBuilder server = process(hostDir, hostLog, hostExe.getAbsolutePath(),
-                "--no-fork", "--use-egl-surfaceless", "--use-gles", "--socket-path", socket);
-            host = server.start();
-            File socketFile = new File(socket);
-            for (int i = 0; !socketFile.exists(); i++) {
-                if (!host.isAlive()) throw new IOException("VTest host exited before creating socket: " + host.exitValue());
-                if (i >= 100) throw new IOException("VTest socket startup timed out");
-                Thread.sleep(100);
+            // Separate host lifecycle: the legacy capset probe must not alter
+            // the Mesa client's negotiated protocol or leave stale contexts.
+            String capSocket = new File(root, "q").getAbsolutePath();
+            try {
+                capsHost = startHost(hostDir, capsHostLog, hostExe, capSocket);
+                capsClient = process(hostDir, capsLog, capsExe.getAbsolutePath(), capSocket).start();
+                if (capsClient.waitFor(30, TimeUnit.SECONDS))
+                    text.append("Independent VTest capset probe exit code: ").append(capsClient.exitValue()).append('\n');
+                else text.append("VTest capset probe timed out; continuing to Mesa matrix.\n");
+            } catch (IOException e) {
+                text.append("Independent VTest capset probe failed: ").append(e).append('\n');
+            } finally {
+                stop(capsClient);
+                stop(capsHost);
             }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            host = startHost(hostDir, hostLog, hostExe, socket);
             text.append("VTest host socket ready (--use-gles).\n");
             ProcessBuilder test = process(clientDir, clientLog, probe.getAbsolutePath(), "virpipe",
                 new File(clientDir, "libEGL_mesa.so").getAbsolutePath());
@@ -205,6 +236,8 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
             // forwards to VTest. The native probe rejects softpipe/llvmpipe.
             test.environment().put("LIBGL_ALWAYS_SOFTWARE", "true");
             test.environment().put("VTEST_SOCKET_NAME", socket);
+            test.environment().put("EGL_LOG_LEVEL", "debug");
+            test.environment().put("MESA_DEBUG", "1");
             client = test.start();
             if (!client.waitFor(90, TimeUnit.SECONDS)) throw new IOException("Mesa context matrix timed out after 90 seconds");
             int exit = client.exitValue();
@@ -220,6 +253,10 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
             stop(client);
             stop(host);
             stop(nativeProbe);
+            stop(capsClient);
+            stop(capsHost);
+            appendLog(text, "Independent VTest wire capsets", capsLog);
+            appendLog(text, "VirGL host for capset probe", capsHostLog);
             appendLog(text, "Mesa Virpipe context matrix", clientLog);
             appendLog(text, "Native Android EGL / GLES", nativeLog);
             appendLog(text, "VirGL VTest host", hostLog);
@@ -243,7 +280,7 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
     }
     private static void appendLog(StringBuilder b, String name, File log) {
         b.append("\n=== ").append(name).append(" ===\n");
-        try { b.append(log != null && log.isFile() ? tail(log, LOG_LIMIT) : "(no log)\n"); }
+        try { b.append(log != null && log.isFile() && log.length() > 0 ? tail(log, LOG_LIMIT) : "(empty or no log)\n"); }
         catch (IOException e) { b.append(e).append('\n'); }
     }
     private static String tail(File file, int cap) throws IOException {
