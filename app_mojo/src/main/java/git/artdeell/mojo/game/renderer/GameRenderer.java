@@ -5,7 +5,6 @@ import static git.artdeell.mojo.game.renderer.def.Renderers.GL4ES_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.LEGACYZINK_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.LTW_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.KRYPTON_RENDERER;
-import static git.artdeell.mojo.game.renderer.def.Renderers.VIRGL_MODERN_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGLUES_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MOBILEGL_RENDERER;
 import static git.artdeell.mojo.game.renderer.def.Renderers.MESA_RENDERER;
@@ -21,7 +20,6 @@ import git.artdeell.mojo.Logger;
 import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
-import git.artdeell.mojo.game.renderer.impl.VirglRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MesaRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
@@ -80,7 +78,10 @@ public class GameRenderer {
             case LTW_RENDERER: return new GLESRenderSpec.LTWRenderSpec();
             case MOBILEGLUES_RENDERER: return new MobileGluesRenderSpec();
             case KRYPTON_RENDERER: return new KryptonRenderSpec();
-            case VIRGL_MODERN_RENDERER: return new VirglRenderSpec();
+            // Compatibility with saved renderer IDs from experimental Alpha 1.9 only.
+            case "virgl_modern":
+                Log.w(TAG, "Retired experimental renderer selected; using OpenLTW");
+                return new GLESRenderSpec.LTWRenderSpec();
             case MOBILEGL_RENDERER: return new MobileGLRenderSpec();
             case ZINK_RENDERER: return new MesaRenderSpec.ZinkRenderSpec();
             case FREEDRENO_RENDERER: return new MesaRenderSpec.FreedrenoRenderSpec();
@@ -166,7 +167,7 @@ public class GameRenderer {
         setRendererLibraryPath(Tools.NATIVE_LIB_DIR, currentRenderer.librarySearchPath());
         if (!currentRenderer.setupRenderer()) {
             if (currentRenderer instanceof MobileGluesRenderSpec || currentRenderer instanceof MobileGLRenderSpec
-                    || currentRenderer instanceof KryptonRenderSpec || currentRenderer instanceof VirglRenderSpec) {
+                    || currentRenderer instanceof KryptonRenderSpec) {
                 // Do not attempt a second native renderer in a potentially initialized namespace.
                 Logger.appendToLog("[ExternalRenderer] " + currentRenderer.name() + " load failed; choose another renderer and relaunch.");
                 return false;

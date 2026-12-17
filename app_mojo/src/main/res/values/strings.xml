@@ -64,8 +64,6 @@
     <string name="mcl_setting_subtitle_javaargs">Be careful, this may make game crash if modified without knowledge.</string>
     <string name="mcl_setting_category_renderer">Renderer</string>
     <string name="mcl_setting_renderer_gles2_4">GL4ES (OpenGL ES 2) - 1.21.4 and lower</string>
-    <string name="mcl_setting_renderer_virgl_modern">VirGL Modern (experimental, GL 3.3 preflight)</string>
-    <string name="external_virgl_unavailable">VirGL Android EGL preflight did not pass. Minecraft was not launched. See latestlog.txt or run VirGL Modern diagnostic; choose another renderer to play.</string>
     <string name="mcl_setting_renderer_krypton_ext">Krypton Wrapper (external, experimental)</string>
     <string name="external_krypton_unavailable">Krypton could not start. Install the supported Krypton Wrapper Release 0.4.5 ARM64 APK or choose another renderer. See latestlog.txt for details.</string>
     <string name="mcl_setting_renderer_mobilegl_ext">MobileGL (external, experimental)</string>

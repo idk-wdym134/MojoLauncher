@@ -13,12 +13,7 @@ permissions:
   actions: read
 
 jobs:
-  virgl-host:
-    uses: ./.github/workflows/virgl-android.yml
-  virgl-client:
-    uses: ./.github/workflows/mesa-virpipe-android.yml
   build:
-    needs: [virgl-host, virgl-client]
     runs-on: ubuntu-22.04
     env:
       CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
@@ -50,77 +45,6 @@ jobs:
           branch: mojo/26.3
           name: mesa-aar
           path: app_mojo/libs
-
-      - name: Probe existing Mesa AAR for VirGL client indicators
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import zipfile
-          needles = (b'virpipe', b'virgl', b'VTEST_SOCKET_NAME')
-          found = {n: False for n in needles}
-          libs = 0
-          for p in Path('app_mojo/libs').glob('*.aar'):
-              if 'mesa' not in p.name.lower():
-                  continue
-              with zipfile.ZipFile(p) as z:
-                  for entry in z.namelist():
-                      if not (entry.startswith('jni/arm64-v8a/') and entry.endswith('.so')):
-                          continue
-                      libs += 1
-                      with z.open(entry) as src:
-                          tail = b''
-                          while chunk := src.read(1024 * 1024):
-                              data = tail + chunk
-                              for n in needles:
-                                  found[n] |= n in data
-                              tail = data[-64:]
-          print('ARM64 Mesa libraries inspected:', libs)
-          for n, present in found.items():
-              print(n.decode() + ': ' + ('string present' if present else 'not detected'))
-          print('String checks are heuristic only, not evidence of a working Virpipe client.')
-          PY
-
-      - name: Download same-run traced VirGL host diagnostic artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: virgl-modern-1.3.0-trace-alpha1.9-android-arm64
-          path: ${{ runner.temp }}/virgl-host-artifact
-
-      - name: Download same-run GLES-enabled Mesa Virpipe artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64
-          path: ${{ runner.temp }}/virgl-client-artifact
-
-      - name: Stage isolated ARM64 VirGL diagnostic
-        shell: bash
-        run: |
-          python3 tools/virgl/stage_diagnostic.py --same-run \
-            "$RUNNER_TEMP/virgl-host-artifact/virgl-modern-1.3.0-trace-alpha1.9-android-arm64.tar.gz" \
-            "$RUNNER_TEMP/virgl-client-artifact/mesa-virpipe-26.2.2-gles-alpha1.9-android-arm64.tar.gz" \
-            app_mojo/src/main
-
-      - name: Compile and record Alpha 1.9 ARM64 context probe
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="$ANDROID_SDK_ROOT"
-          "$sdk_root/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865"
-          tools="$sdk_root/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          mkdir -p app_mojo/src/main/jniLibs/arm64-v8a
-          "$tools/aarch64-linux-android30-clang" -D_GNU_SOURCE -std=c11 -O2 -fPIE -pie \
-            -Wall -Wextra -Werror tools/virgl-context/context_probe.c -ldl \
-            -o app_mojo/src/main/jniLibs/arm64-v8a/libmjvirgl_context.so
-          "$tools/aarch64-linux-android30-clang" -std=c11 -O2 -fPIE -pie \
-            -Wall -Wextra -Werror tools/virgl-context/caps_probe.c \
-            -o app_mojo/src/main/jniLibs/arm64-v8a/libmjvirgl_caps.so
-          "$tools/llvm-readelf" -h app_mojo/src/main/jniLibs/arm64-v8a/libmjvirgl_caps.so | grep -E 'Machine:.*AArch64'
-          "$tools/llvm-readelf" -h app_mojo/src/main/jniLibs/arm64-v8a/libmjvirgl_context.so | grep -E 'Machine:.*AArch64'
-          (
-            cd app_mojo/src/main
-            sha256sum jniLibs/arm64-v8a/libmjvirgl_context.so jniLibs/arm64-v8a/libmjvirgl_caps.so >> assets/virgl-diagnostic/SHA256SUMS
-          )
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -203,7 +127,7 @@ jobs:
           mkdir -p out
           for variant in full noruntime; do
             input="app_mojo/build/outputs/apk/$variant/debug/app_mojo-$variant-debug.apk"
-            output="out/MJLauncher-Experimental-alpha1.9-$variant.apk"
+            output="out/MJLauncher-Experimental-alpha1.10-$variant.apk"
             "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
             # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
@@ -241,25 +165,34 @@ jobs:
           print("Isolated document provider authority verified: " + sys.argv[2])
           PY
             unzip -tq "$output"
-            python3 tools/virgl/stage_diagnostic.py --verify-apk "$output"
+            # Ensure the retired standalone diagnostic payload is absent.
+            python3 - "$output" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              bad = [name for name in apk.namelist()
+                     if name.startswith("assets/virgl-diagnostic/")
+                     or name.rsplit("/", 1)[-1].startswith("libmjvirgl_")]
+              if bad:
+                  raise SystemExit("Unexpected retired VirGL diagnostic payload: " + repr(bad))
+          PY
             sha256sum "$output" > "$output.sha256"
             echo "Signed $variant APK passed package, label, provider and certificate checks"
           done
       - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.9-full
+          name: MJLauncher-Experimental-alpha1.10-full
           path: |
-            out/MJLauncher-Experimental-alpha1.9-full.apk
-            out/MJLauncher-Experimental-alpha1.9-full.apk.sha256
+            out/MJLauncher-Experimental-alpha1.10-full.apk
+            out/MJLauncher-Experimental-alpha1.10-full.apk.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Upload signed Experimental APK (No runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.9-noruntime
+          name: MJLauncher-Experimental-alpha1.10-noruntime
           path: |
-            out/MJLauncher-Experimental-alpha1.9-noruntime.apk
-            out/MJLauncher-Experimental-alpha1.9-noruntime.apk.sha256
+            out/MJLauncher-Experimental-alpha1.10-noruntime.apk
+            out/MJLauncher-Experimental-alpha1.10-noruntime.apk.sha256
           if-no-files-found: error
           retention-days: 7

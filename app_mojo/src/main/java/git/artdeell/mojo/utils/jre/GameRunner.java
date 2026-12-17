@@ -16,7 +16,6 @@ import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
-import git.artdeell.mojo.game.renderer.impl.VirglRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
@@ -349,15 +348,8 @@ public class GameRunner {
 
         Map<String, String> versionEnvMap = versionInfo.environment;
 
-        VirglRenderSpec virgl = gameRenderer.getCurrentRenderer() instanceof VirglRenderSpec
-                ? (VirglRenderSpec) gameRenderer.getCurrentRenderer() : null;
-        if (virgl != null && !virgl.prepareLaunch(activity)) {
-            showDialog(activity, R.string.external_virgl_unavailable);
-            return;
-        }
-        try {
         // TODO: this should be decoupled from GameRunner completely
-        if (virgl != null || gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
+        if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
                 || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec) {
             // The validated plugin snapshot must take precedence over generic environment overrides.
             JREUtils.setGameEnvironment(activity, versionEnvMap);
@@ -393,9 +385,6 @@ public class GameRunner {
             }
         }
 
-        } finally {
-            if (virgl != null) virgl.close();
-        }
         Tools.restartLauncherActivity(activity);
         Tools.fullyExit();
     }

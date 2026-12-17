@@ -42,9 +42,6 @@
         android:enableOnBackInvokedCallback="false"
         tools:ignore="UnusedAttribute">
         <activity
-            android:name=".diagnostics.VirglDiagnosticActivity"
-            android:exported="false" />
-        <activity
             android:name=".diagnostics.DiagnosticsActivity"
             android:exported="false" />
         <activity
