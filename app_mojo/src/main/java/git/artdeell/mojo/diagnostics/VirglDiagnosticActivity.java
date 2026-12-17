@@ -38,16 +38,16 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("VirGL Modern diagnostic");
+        setTitle("VirGL Modern context diagnostic | Alpha 1.7");
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         page.setPadding(pad, pad, pad, pad);
         TextView info = new TextView(this);
-        info.setText("VirGL 1.3.0 + Mesa 26.2.2 / ARM64 / EGL pbuffer.\nClose Minecraft before testing. This does not enable or change the game renderer.");
+        info.setText("VirGL 1.3.0 + Mesa 26.2.2 / ARM64 / GL and GLES context matrix.\nClose Minecraft before testing. This does not enable or change the game renderer.");
         page.addView(info);
         start = new Button(this);
-        start.setText("Run VirGL test");
+        start.setText("Run VirGL context matrix");
         start.setOnClickListener(v -> begin());
         page.addView(start);
         copy = new Button(this);
@@ -80,7 +80,7 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
         setContentView(page);
         File previous = new File(getFilesDir(), "virgl-diagnostic-last.txt");
         if (previous.isFile()) {
-            try { report = tail(previous, LOG_LIMIT * 2); } catch (IOException ignored) {}
+            try { report = tail(previous, LOG_LIMIT * 3); } catch (IOException ignored) {}
         }
         output.setText(report);
         if (!supported()) {
@@ -141,25 +141,27 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
         Map<String, String> env = b.environment();
         for (String key : new String[] {"LD_PRELOAD", "LD_AUDIT", "EGL_PLATFORM",
                 "GALLIUM_DRIVER", "LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
-                "MESA_GLSL_VERSION_OVERRIDE", "MESA_LOADER_DRIVER_OVERRIDE",
+                "MESA_GLSL_VERSION_OVERRIDE", "MESA_GLES_VERSION_OVERRIDE", "MESA_EXTENSION_OVERRIDE",
+                "MESA_LOADER_DRIVER_OVERRIDE", "VIRGL_DEBUG", "EGL_LOG_LEVEL",
                 "MESA_ANDROID_NO_KMS_SWRAST", "VTEST_SOCKET_NAME"}) env.remove(key);
         env.put("LD_LIBRARY_PATH", dir.getAbsolutePath());
         env.put("TMPDIR", dir.getAbsolutePath());
         return b;
     }
     private static String runDiagnostic(Context context) {
-        StringBuilder text = new StringBuilder("VirGL Modern 1.3.0 + Mesa Virpipe 26.2.2\n")
+        StringBuilder text = new StringBuilder("Alpha 1.7 | VirGL Modern 1.3.0 + Mesa Virpipe 26.2.2\n")
             .append("Device: ").append(Build.MODEL).append(" / API ").append(Build.VERSION.SDK_INT).append('\n')
-            .append("Desktop OpenGL 3.3 core; no version override.\n");
-        File root = null, hostLog = null, clientLog = null;
-        Process host = null, client = null;
+            .append("Native GLES and Virpipe context matrix; no version override.\n")
+            .append("Pinned Mesa was built with GLES2 disabled; guest GLES may be unavailable.\n")
+            .append("Native EGL probe is separate from negotiated VTest capabilities.\n");
+        File root = null, hostLog = null, clientLog = null, nativeLog = null;
+        Process host = null, client = null, nativeProbe = null;
         try {
             File nativeDir = new File(context.getApplicationInfo().nativeLibraryDir);
             File hostExe = new File(nativeDir, "libmjvirgl_host.so");
-            File clientExe = new File(nativeDir, "libmjvirgl_smoke.so");
-            if (!hostExe.isFile() || !clientExe.isFile())
-                throw new IOException("Diagnostic native executables are missing; use the signed CI APK");
-            // Executables are installed by PackageManager, not extracted to writable app storage.
+            File probe = new File(nativeDir, "libmjvirgl_context.so");
+            if (!hostExe.isFile() || !probe.isFile())
+                throw new IOException("Diagnostic native executables are missing; use the signed Alpha 1.7 CI APK");
             root = Files.createTempDirectory(context.getCacheDir().toPath(), "vg").toFile();
             File hostDir = new File(root, "h");
             File clientDir = new File(root, "c");
@@ -173,6 +175,18 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
                 extract(context, "client/" + lib, new File(clientDir, lib));
             hostLog = new File(root, "host.log");
             clientLog = new File(root, "client.log");
+            nativeLog = new File(root, "native.log");
+            try {
+                nativeProbe = process(hostDir, nativeLog, probe.getAbsolutePath(), "native", "libEGL.so").start();
+                if (nativeProbe.waitFor(30, TimeUnit.SECONDS))
+                    text.append("Native Android EGL probe exit code: ").append(nativeProbe.exitValue()).append('\n');
+                else text.append("Native Android EGL probe timed out after 30 seconds; continuing to Virpipe.\n");
+            } catch (IOException e) {
+                text.append("Native EGL probe could not start: ").append(e).append('\n');
+            } finally {
+                stop(nativeProbe);
+            }
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
             ProcessBuilder server = process(hostDir, hostLog, hostExe.getAbsolutePath(),
                 "--no-fork", "--use-egl-surfaceless", "--use-gles", "--socket-path", socket);
             host = server.start();
@@ -182,20 +196,22 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
                 if (i >= 100) throw new IOException("VTest socket startup timed out");
                 Thread.sleep(100);
             }
-            text.append("VTest host socket ready.\n");
-            ProcessBuilder test = process(clientDir, clientLog, clientExe.getAbsolutePath(),
+            text.append("VTest host socket ready (--use-gles).\n");
+            ProcessBuilder test = process(clientDir, clientLog, probe.getAbsolutePath(), "virpipe",
                 new File(clientDir, "libEGL_mesa.so").getAbsolutePath());
             test.environment().put("EGL_PLATFORM", "surfaceless");
             test.environment().put("GALLIUM_DRIVER", "virpipe");
+            // Route surfaceless Mesa through the Gallium SW loader; virpipe itself
+            // forwards to VTest. The native probe rejects softpipe/llvmpipe.
             test.environment().put("LIBGL_ALWAYS_SOFTWARE", "true");
             test.environment().put("VTEST_SOCKET_NAME", socket);
             client = test.start();
-            if (!client.waitFor(45, TimeUnit.SECONDS)) throw new IOException("Mesa client timed out after 45 seconds");
+            if (!client.waitFor(90, TimeUnit.SECONDS)) throw new IOException("Mesa context matrix timed out after 90 seconds");
             int exit = client.exitValue();
             String log = tail(clientLog, LOG_LIMIT);
-            boolean pass = exit == 0 && log.contains("PASS: Virpipe desktop GL 3.3 + instancing + render/readback");
+            boolean pass = exit == 0 && log.contains("PASS: Virpipe desktop GL 3.3 core + instancing + render/readback");
             text.append("Client exit code: ").append(exit).append('\n')
-                .append(pass ? "RESULT: PASS (off-screen only)\n" : "RESULT: FAIL\n");
+                .append(pass ? "RESULT: PASS (off-screen GL 3.3 core only)\n" : "RESULT: GL 3.3 CORE NOT PASSED; see individual cases\n");
         } catch (InterruptedException e) {
             text.append("RESULT: CANCELLED\n");
         } catch (Exception e) {
@@ -203,8 +219,10 @@ public final class VirglDiagnosticActivity extends AppCompatActivity {
         } finally {
             stop(client);
             stop(host);
-            appendLog(text, "Mesa client", clientLog);
-            appendLog(text, "VirGL host", hostLog);
+            stop(nativeProbe);
+            appendLog(text, "Mesa Virpipe context matrix", clientLog);
+            appendLog(text, "Native Android EGL / GLES", nativeLog);
+            appendLog(text, "VirGL VTest host", hostLog);
             remove(root);
         }
         return text.toString();

@@ -21,11 +21,11 @@ def getVersionName = {
     def latestCommit = grgit.log(maxCommits: 1)
     def dateToday = getDate()
     if(currentBranch == null || latestCommit == null) {
-        return "experimental-alpha1.6-local-${dateToday}"
+        return "experimental-alpha1.7-local-${dateToday}"
     }else {
         def branchName = currentBranch.getName()
         def commitAbbreviation = latestCommit.abbreviatedId
-        return "experimental-alpha1.6-${dateToday}-${commitAbbreviation}-${branchName}"
+        return "experimental-alpha1.7-${dateToday}-${commitAbbreviation}-${branchName}"
     }
 }
 
@@ -167,7 +167,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             // Keep verified PIE test executables unchanged; Android extracts them into nativeLibraryDir.
-            keepDebugSymbols += ['**/libmjvirgl_host.so', '**/libmjvirgl_smoke.so']
+            keepDebugSymbols += ['**/libmjvirgl_host.so', '**/libmjvirgl_smoke.so', '**/libmjvirgl_context.so']
         }
         pickFirst '**/libbytehook.so'
     }
