@@ -1,0 +1,84 @@
+// Pinned public Horizon Android / Starling v0.7.7 (MIT).
+// Extract only the engine library, generated engine data and upstream notices.
+// Never copy the upstream APK's DEX, manifest, signing keys or Minecraft assets.
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+def horizonVersion = '0.7.7'
+def horizonSha256 = 'f4e180bb8b48f7a5af309ab16becb7c733c8c5d8282f4946f2c5ad5cbce81133'
+def horizonUrl = "https://github.com/starling-client/starling/releases/download/v${horizonVersion}/Horizon-Android-${horizonVersion}-arm64-v8a.apk"
+def horizonOut = layout.buildDirectory.dir('generated/horizon-alpha').get().asFile
+def horizonCache = layout.buildDirectory.file("horizon-alpha-cache/Horizon-Android-${horizonVersion}-arm64-v8a.apk").get().asFile
+
+def sha256 = { File file ->
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int n
+        while ((n = input.read(buffer)) != -1) digest.update(buffer, 0, n)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+def prepareHorizon = tasks.register('prepareHorizonAlpha') {
+    group = 'build setup'
+    description = 'Verify and stage the pinned ARM64 native Rust engine'
+    inputs.property('version', horizonVersion)
+    inputs.property('sha256', horizonSha256)
+    outputs.dir(horizonOut)
+    doLast {
+        if (!horizonCache.isFile() || sha256(horizonCache) != horizonSha256) {
+            horizonCache.parentFile.mkdirs()
+            File partial = new File(horizonCache.parentFile, horizonCache.name + '.partial')
+            try {
+                def connection = new URL(horizonUrl).openConnection()
+                connection.connectTimeout = 30000
+                connection.readTimeout = 120000
+                connection.setRequestProperty('User-Agent', 'MojoLauncher-Horizon-Alpha/1')
+                connection.inputStream.withCloseable { input ->
+                    partial.withOutputStream { output -> input.transferTo(output) }
+                }
+                if (sha256(partial) != horizonSha256) {
+                    throw new GradleException('Horizon APK checksum mismatch; refusing to package engine')
+                }
+                Files.move(partial.toPath(), horizonCache.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                partial.delete()
+            }
+        }
+
+        project.delete(horizonOut)
+        def required = [
+            'lib/arm64-v8a/libhorizon_android.so': 'jniLibs/arm64-v8a/libhorizon_android.so',
+            'assets/engine-data.zip': 'assets/engine-data.zip',
+            'assets/LICENSE.txt': 'assets/LICENSE.txt',
+            'assets/THIRD_PARTY_NOTICES.md': 'assets/THIRD_PARTY_NOTICES.md'
+        ]
+        def optional = ['assets/bedrock-controls.zip': 'assets/bedrock-controls.zip']
+        new ZipFile(horizonCache).withCloseable { zip ->
+            (required + optional).each { String source, String target ->
+                def entry = zip.getEntry(source)
+                if (entry == null || entry.isDirectory() || entry.size == 0) {
+                    if (required.containsKey(source)) throw new GradleException("Missing Horizon component: ${source}")
+                } else {
+                    File dest = new File(horizonOut, target)
+                    dest.parentFile.mkdirs()
+                    zip.getInputStream(entry).withCloseable { input ->
+                        dest.withOutputStream { output -> input.transferTo(output) }
+                    }
+                }
+            }
+        }
+        logger.lifecycle("Horizon ${horizonVersion} ARM64 engine verified and staged")
+    }
+}
+
+android.sourceSets.main.jniLibs.srcDir(new File(horizonOut, 'jniLibs'))
+android.sourceSets.main.assets.srcDir(new File(horizonOut, 'assets'))
+
+// Cover every existing flavor/build type without changing its ABI filters.
+tasks.matching { it.name == 'preBuild' ||
+        (it.name.startsWith('merge') && (it.name.endsWith('Assets') || it.name.endsWith('JniLibFolders') || it.name.endsWith('NativeLibs'))) }
+    .configureEach { dependsOn(prepareHorizon) }

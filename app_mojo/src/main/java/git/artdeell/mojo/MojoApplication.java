@@ -65,6 +65,13 @@ public class MojoApplication extends Application {
 
 	@Override
 	public void onCreate() {
+		// The native Rust engine owns its lifecycle and exits its own process on Quit.
+		// Do not unpack Java runtimes, initialize Java preferences or install Mojo's
+		// crash handler in that process.
+		if (Build.VERSION.SDK_INT >= 28 && Application.getProcessName().endsWith(":rust")) {
+			super.onCreate();
+			return;
+		}
 		ContextExecutor.setApplication(this);
 		// Disable fatal errors on gplay. This is necessary so that google can collect crash report data and send it to me
 		// (where i can find the cause and fix it)

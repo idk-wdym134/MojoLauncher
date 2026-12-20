@@ -20,6 +20,7 @@ import com.kdt.mcgui.ProgressLayout;
 import com.kdt.mcgui.mcVersionSpinner;
 
 import git.artdeell.mojo.CustomControlsActivity;
+import git.artdeell.mojo.rust.HorizonAlphaLauncher;
 import git.artdeell.mojo.R;
 
 import git.artdeell.mojo.Tools;
@@ -66,6 +67,14 @@ public class MainMenuFragment extends Fragment {
         mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
 
         mPlayButton.setOnClickListener(v -> ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true));
+        Button rustButton = view.findViewById(R.id.rust_alpha_button);
+        if (rustButton != null) {
+            rustButton.setOnClickListener(v -> {
+                if (ProgressLayout.ensureNoOngoingTasks(requireActivity())) {
+                    HorizonAlphaLauncher.showLaunchDialog(requireActivity());
+                }
+            });
+        }
 
         mShareLogsButton.setOnClickListener((v) -> shareLog(requireContext()));
 

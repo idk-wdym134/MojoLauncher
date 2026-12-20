@@ -42,6 +42,30 @@
         android:enableOnBackInvokedCallback="false"
         tools:ignore="UnusedAttribute">
         <activity
+            android:name="dev.horizon.android.HorizonActivity"
+            android:enabled="@bool/horizon_alpha_api_supported"
+            android:exported="false"
+            android:process=":rust"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|density|screenLayout"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/HorizonAlphaGameTheme">
+            <meta-data android:name="android.app.lib_name" android:value="horizon_android" />
+        </activity>
+        <provider
+            android:name="dev.horizon.android.HorizonDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:enabled="@bool/horizon_alpha_api_supported"
+            android:process=":rust"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <activity
             android:name=".MissingStorageActivity"
             android:exported="false" />
 

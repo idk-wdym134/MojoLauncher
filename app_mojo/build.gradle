@@ -345,3 +345,6 @@ dependencies {
 
     implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
 }
+
+// Experimental native Rust client; independent from Java runtimes and renderers.
+apply from: 'horizon-alpha.gradle'

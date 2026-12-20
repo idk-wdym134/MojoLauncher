@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="horizon_alpha_api_supported">false</bool>
+    <string name="horizon_alpha_title">Minecraft Rust (Alpha 1)</string>
+    <string name="horizon_alpha_launch">Launch Rust</string>
+    <string name="horizon_alpha_message">Unofficial Horizon Android 0.7.7 (Minecraft 26.3 compatible). Uses its own profiles, worlds, controls and sign-in. Java Edition mods and Legacy ControlMap are not supported in this build. First launch may need to download and prepare game resources.</string>
+    <string name="horizon_alpha_unsupported">Rust Alpha 1 requires Android 9 or newer, an ARM64 process and the embedded native engine.</string>
+    <string name="horizon_alpha_failed">Could not start the Rust engine. Check Android logcat.</string>
+    <style name="HorizonAlphaGameTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#9a86ff</item>
+    </style>
+</resources>
