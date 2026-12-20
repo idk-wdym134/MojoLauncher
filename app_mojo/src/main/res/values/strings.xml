@@ -591,4 +591,6 @@
     <string name="diagnostics_export_ok">Diagnostic ZIP exported</string>
     <string name="diagnostics_error">Diagnostic operation failed</string>
     <string name="experimental_app_name" translatable="false">MJLauncher Experimental</string>
+    <string name="mcl_setting_renderer_ltw_optimized">LTW Optimized (external)</string>
+    <string name="external_ltw_optimized_unavailable">LTW Optimized requires the trusted ARM64 plugin. Install or update the signed plugin, or select built-in OpenLTW and relaunch.</string>
 </resources>

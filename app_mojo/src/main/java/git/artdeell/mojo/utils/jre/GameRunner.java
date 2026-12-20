@@ -15,6 +15,7 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.OptimizedLtwRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
 import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
@@ -228,6 +229,12 @@ public class GameRunner {
                 showDialog(activity, R.string.external_mobileglues_old_game);
                 return;
             }
+        }
+
+        if (renderer instanceof OptimizedLtwRenderSpec && !renderer.compatibleDevice(activity)) {
+            Logger.appendToLog("[ExternalRenderer] LTW Optimized plugin unavailable or untrusted. Select built-in OpenLTW.");
+            showDialog(activity, R.string.external_ltw_optimized_unavailable);
+            return;
         }
 
         if(!versionInfo.disableRendererChecks) {

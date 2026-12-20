@@ -152,5 +152,6 @@
         <package android:name="git.artdeell.mojo.debug"/>
         <package android:name="git.artdeell.mojo.pub"/>
         <package android:name="git.mojo.natives"/>
+        <package android:name="git.mojo.ltw.optimized"/>
     </queries>
 </manifest>
