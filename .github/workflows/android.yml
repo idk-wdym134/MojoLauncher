@@ -24,15 +24,26 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      - name: Get LTW
+      # Pinned upstream LTW feat/ltwspec commit 4074865c0eeaf99d18cb58e7f345f78e3e9ae673.
+      # Android CI #99 succeeded; do not silently fall back to a different LTW.
+      - name: Get LTW (4074865)
         uses: dawidd6/action-download-artifact@v6
-        continue-on-error: true
         with:
           repo: MojoLauncher/LTW
           workflow: android.yml
-          workflow_conclusion: success
+          run_id: "50552825620"
           name: output-aar
           path: app_mojo/libs
+          if_no_artifact_found: fail
+
+      - name: Verify pinned LTW AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar=app_mojo/libs/ltw-release.aar
+          test -s "$aar"
+          unzip -tq "$aar"
+          sha256sum "$aar"
 
       - name: Get Mesa
         uses: dawidd6/action-download-artifact@v6  
@@ -127,7 +138,7 @@ jobs:
           mkdir -p out
           for variant in full noruntime; do
             input="app_mojo/build/outputs/apk/$variant/debug/app_mojo-$variant-debug.apk"
-            output="out/MJLauncher-Experimental-alpha1.13-$variant.apk"
+            output="out/MJLauncher-Experimental-alpha1.14-$variant.apk"
             "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
             # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
@@ -181,18 +192,18 @@ jobs:
       - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.13-full
+          name: MJLauncher-Experimental-alpha1.14-full
           path: |
-            out/MJLauncher-Experimental-alpha1.13-full.apk
-            out/MJLauncher-Experimental-alpha1.13-full.apk.sha256
+            out/MJLauncher-Experimental-alpha1.14-full.apk
+            out/MJLauncher-Experimental-alpha1.14-full.apk.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Upload signed Experimental APK (No runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.13-noruntime
+          name: MJLauncher-Experimental-alpha1.14-noruntime
           path: |
-            out/MJLauncher-Experimental-alpha1.13-noruntime.apk
-            out/MJLauncher-Experimental-alpha1.13-noruntime.apk.sha256
+            out/MJLauncher-Experimental-alpha1.14-noruntime.apk
+            out/MJLauncher-Experimental-alpha1.14-noruntime.apk.sha256
           if-no-files-found: error
           retention-days: 7
