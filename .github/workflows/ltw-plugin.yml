@@ -65,7 +65,7 @@ jobs:
       - name: Assemble unsigned native-only plugin
         env:
           LTW_PLUGIN_VERSION: ${{ steps.pin.outputs.version }}
-        run: gradle -p ltw-plugin assembleRelease
+        run: gradle -p ltw-plugin assembleRelease --stacktrace
       - name: Verify unsigned plugin payload
         run: |
           set -euo pipefail
