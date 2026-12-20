@@ -15,6 +15,9 @@ import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.authenticator.accounts.Account;
 import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.impl.GLESRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.KryptonRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MobileGluesRenderSpec;
+import git.artdeell.mojo.game.renderer.impl.MobileGLRenderSpec;
 import git.artdeell.mojo.instances.Instance;
 import git.artdeell.mojo.utils.DownloadUtils;
 import git.artdeell.mojo.utils.lifecycle.LifecycleAwareAlertDialog;
@@ -195,6 +198,38 @@ public class GameRunner {
 
         RenderSpec renderer = gameRenderer.getCurrentRenderer();
 
+        if (renderer instanceof KryptonRenderSpec) {
+            if (!((KryptonRenderSpec) renderer).prepareLaunch(activity)) {
+                showDialog(activity, R.string.external_krypton_unavailable);
+                return;
+            }
+        }
+
+        if (renderer instanceof MobileGLRenderSpec) {
+            MobileGLRenderSpec mobileGL = (MobileGLRenderSpec) renderer;
+            if (!mobileGL.prepareLaunch(activity)) {
+                showDialog(activity, R.string.external_mobilegl_unavailable);
+                return;
+            }
+            if (isCompatContext(versionInfo) && !mobileGL.wrapperEnabled()) {
+                showDialog(activity, R.string.external_mobilegl_old_game);
+                return;
+            }
+        }
+
+        if (renderer instanceof MobileGluesRenderSpec) {
+            if (!renderer.compatibleDevice(activity)) {
+                Logger.appendToLog("[ExternalRenderer] MobileGlues plugin unavailable or incompatible.");
+                showDialog(activity, R.string.external_mobileglues_unavailable);
+                return;
+            }
+            if (isCompatContext(versionInfo)) {
+                Logger.appendToLog("[ExternalRenderer] MobileGlues requires a modern Minecraft OpenGL context.");
+                showDialog(activity, R.string.external_mobileglues_old_game);
+                return;
+            }
+        }
+
         if(!versionInfo.disableRendererChecks) {
             // Switch renderer to GL4ES when running a compat context version on LTW
             if(isCompatContext(versionInfo) && !hasAngelica(gamedir) && renderer instanceof GLESRenderSpec.LTWRenderSpec) {
@@ -314,8 +349,15 @@ public class GameRunner {
         Map<String, String> versionEnvMap = versionInfo.environment;
 
         // TODO: this should be decoupled from GameRunner completely
-        gameRenderer.setupEnvironment(activity);
-        JREUtils.setGameEnvironment(activity, versionEnvMap);
+        if (gameRenderer.getCurrentRenderer() instanceof MobileGLRenderSpec
+                || gameRenderer.getCurrentRenderer() instanceof KryptonRenderSpec) {
+            // The validated plugin snapshot must take precedence over generic environment overrides.
+            JREUtils.setGameEnvironment(activity, versionEnvMap);
+            gameRenderer.setupEnvironment(activity);
+        } else {
+            gameRenderer.setupEnvironment(activity);
+            JREUtils.setGameEnvironment(activity, versionEnvMap);
+        }
         JREUtils.chdir(instance.getGameDirectory().getAbsolutePath());
 
         if(!gameRenderer.maybeSetupRenderer()) {

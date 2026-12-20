@@ -1,40 +1,49 @@
-name: Android CI
+name: Android CI - Experimental
 
 on:
   push:
+    branches: [experimental/rust-edition]
   workflow_dispatch:
-  pull_request:
-    types: [labeled]
 
 env:
     CCACHE_NOHASHDIR: "true"
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-22.04
     env:
-      UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_NEXT_KEYSTORE_PASSWORD }}
-      MOJOPUB_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_NEXT_KEYSTORE_PASSWORD }}
       CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v3
         with:
           submodules: true
+          persist-credentials: false
 
-      - name: Get LTW
+      # Pinned upstream LTW feat/ltwspec commit 4074865c0eeaf99d18cb58e7f345f78e3e9ae673.
+      # Android CI #99 succeeded; do not silently fall back to a different LTW.
+      - name: Get LTW (4074865)
         uses: dawidd6/action-download-artifact@v6
-        continue-on-error: true
         with:
           repo: MojoLauncher/LTW
           workflow: android.yml
-          workflow_conclusion: success
+          run_id: "50552825620"
           name: output-aar
           path: app_mojo/libs
+          if_no_artifact_found: fail
+
+      - name: Verify pinned LTW AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar=app_mojo/libs/ltw-release.aar
+          test -s "$aar"
+          unzip -tq "$aar"
+          sha256sum "$aar"
 
       - name: Get Mesa
         uses: dawidd6/action-download-artifact@v6  
@@ -64,72 +73,153 @@ jobs:
           ccache-key-prefix: ccache_cache_1
           max-size: 1G
 
-      - name: Create out directory
-        run: mkdir out
-      - name: Build Publishing .aab
-        if: github.repository_owner == 'MojoLauncher' && github.ref_name == 'v3_openjdk'
+      - name: Validate experimental permanent signing key
+        shell: bash
+        env:
+          SIGNING_BUNDLE: ${{ secrets.MJ_EXPERIMENTAL_SIGNING_BUNDLE }}
+          EXPECTED_CERT_SHA256: "587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172"
         run: |
-          gradle :app_mojo:bundleFullGplay
-          mv app_mojo/build/outputs/bundle/fullGplay/app_mojo-full-gplay.aab out/app-gplay.aab
-
-      - name: Build Debug .apk
+          set -euo pipefail
+          if [[ -z "$SIGNING_BUNDLE" ]]; then
+            echo "::error::Set the MJ_EXPERIMENTAL_SIGNING_BUNDLE repository Actions secret first. No debug signing fallback."
+            exit 1
+          fi
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/mj-signing.XXXXXX")"
+          trap 'rm -rf "$signing_dir"' EXIT
+          export SIGNING_DIR="$signing_dir"
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+          bundle = json.loads(os.environ["SIGNING_BUNDLE"])
+          directory = pathlib.Path(os.environ["SIGNING_DIR"])
+          password = bundle["password"]
+          if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+              raise ValueError("Invalid signing password")
+          (directory / "experimental.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+          (directory / "store-password").write_text(password + "\n")
+          (directory / "key-password").write_text(password + "\n")
+          PY
+          unset SIGNING_BUNDLE
+          keytool -exportcert -alias mjexperimental -keystore "$signing_dir/experimental.p12" -storetype PKCS12 -storepass:file "$signing_dir/store-password" -file "$signing_dir/cert.der"
+          printf '%s  %s\n' "$EXPECTED_CERT_SHA256" "$signing_dir/cert.der" | sha256sum --check
+      - name: Build Experimental APK (Full)
+        run: gradle :app_mojo:assembleFullDebug
+      - name: Build Experimental APK (No runtime)
+        run: gradle :app_mojo:assembleNoruntimeDebug
+      - name: Permanently sign and verify isolated APKs
+        shell: bash
+        env:
+          SIGNING_BUNDLE: ${{ secrets.MJ_EXPERIMENTAL_SIGNING_BUNDLE }}
+          EXPECTED_CERT_SHA256: "587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172"
+          EXPECTED_PACKAGE: "git.artdeell.mjlaunch.experimental"
         run: |
-          # Build the launcher
-          gradle :app_mojo:assembleFullDebug
-          mv app_mojo/build/outputs/apk/full/debug/app_mojo-full-debug.apk out/app-debug-full.apk
-
-      - name: Build Debug .apk (No runtime)
-        run: |
-          gradle :app_mojo:assembleNoruntimeDebug
-          mv app_mojo/build/outputs/apk/noruntime/debug/app_mojo-noruntime-debug.apk out/app-debug-noruntime.apk
-      - name: Build Nightly Release .apk
-        if: github.repository_owner == 'MojoLauncher' && github.ref_name == 'v3_openjdk'
-        run: |
-          gradle :app_mojo:assembleFullPubRelease
-          mv app_mojo/build/outputs/apk/full/pubRelease/app_mojo-full-pubRelease.apk out/MojoLauncher-release.apk
-      - name: Gen md5sums
-        run: |
-          md5sum out/app-debug-full.apk > out/app-debug-full.md5
-          md5sum out/app-debug-noruntime.apk > out/app-debug-noruntime.md5
-
-      - name: Upload Debug APK
+          set -euo pipefail
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/mj-signing.XXXXXX")"
+          trap 'rm -rf "$signing_dir"' EXIT
+          export SIGNING_DIR="$signing_dir"
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+          bundle = json.loads(os.environ["SIGNING_BUNDLE"])
+          directory = pathlib.Path(os.environ["SIGNING_DIR"])
+          password = bundle["password"]
+          if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+              raise ValueError("Invalid signing password")
+          (directory / "experimental.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+          (directory / "store-password").write_text(password + "\n")
+          (directory / "key-password").write_text(password + "\n")
+          PY
+          unset SIGNING_BUNDLE
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/apksigner"
+          test -x "$tools/aapt"
+          mkdir -p out
+          for variant in full noruntime; do
+            input="app_mojo/build/outputs/apk/$variant/debug/app_mojo-$variant-debug.apk"
+            output="out/MJLauncher-Experimental-Rust-alpha2-$variant.apk"
+            "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
+            "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
+            # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
+            # Require exactly one signer and reject any unexpected signer certificate.
+            grep -Fx "Number of signers: 1" "$RUNNER_TEMP/mj-cert-$variant.txt"
+            python3 - "$RUNNER_TEMP/mj-cert-$variant.txt" "$EXPECTED_CERT_SHA256" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          digests = re.findall(r"^.*?Signer(?: #[0-9]+|:)?\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", report, re.MULTILINE)
+          if not digests or {x.lower() for x in digests} != {sys.argv[2].lower()}:
+              raise SystemExit("APK signer certificate mismatch or missing digest")
+          print("Permanent APK signer certificate verified")
+          PY
+            "$tools/aapt" dump badging "$output" > "$RUNNER_TEMP/mj-badging-$variant.txt"
+            grep -F "package: name='$EXPECTED_PACKAGE' " "$RUNNER_TEMP/mj-badging-$variant.txt"
+            # Alpha 1.14 (update baseline) was CI run #19.
+            python3 - "$RUNNER_TEMP/mj-badging-$variant.txt" "$GITHUB_RUN_NUMBER" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          match = re.search(r"^package: .*?versionCode='([0-9]+)'", report, re.MULTILINE)
+          if not match or int(match.group(1)) != int(sys.argv[2]) or int(match.group(1)) <= 19:
+              raise SystemExit("APK versionCode does not exceed the Alpha 1.14 baseline")
+          print("APK versionCode verified:", match.group(1))
+          PY
+            grep -E "^application-label:('?MJLauncher Experimental'?)$" "$RUNNER_TEMP/mj-badging-$variant.txt"
+            echo "Checking document provider authority for $variant"
+            manifest_dump="$RUNNER_TEMP/mj-manifest-$variant.txt"
+            if [[ -x "$tools/aapt2" ]] && "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$output" > "$manifest_dump"; then
+              echo "Manifest decoded using aapt2"
+            elif "$tools/aapt" dump xmltree "$output" AndroidManifest.xml > "$manifest_dump"; then
+              echo "Manifest decoded using aapt"
+            else
+              echo "::error::Unable to decode compiled AndroidManifest.xml for $variant"
+              exit 1
+            fi
+            python3 - "$manifest_dump" "$EXPECTED_PACKAGE.scoped.gamefolder" "$EXPECTED_PACKAGE.documents" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          authorities = [line.strip() for line in report.splitlines()
+                         if re.search(r"\bandroid:authorities(?:\([^)]*\))?\s*=", line)]
+          for authority in sys.argv[2:]:
+              if not any('"' + authority + '"' in line for line in authorities):
+                  print("\n".join(authorities) or "No provider authority attributes found")
+                  raise SystemExit("Document provider authority not found: " + authority)
+              print("Document provider authority verified: " + authority)
+          PY
+            unzip -tq "$output"
+            # Ensure the retired standalone diagnostic payload is absent.
+            python3 - "$output" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              required = {"lib/arm64-v8a/libhorizon_android.so", "assets/engine-data.zip",
+                          "assets/LICENSE.txt", "assets/THIRD_PARTY_NOTICES.md"}
+              missing = required.difference(apk.namelist())
+              if missing:
+                  raise SystemExit("Missing Rust engine components: " + repr(sorted(missing)))
+              print("Rust engine and notices verified")
+              bad = [name for name in apk.namelist()
+                     if name.startswith("assets/virgl-diagnostic/")
+                     or name.rsplit("/", 1)[-1].startswith("libmjvirgl_")]
+              if bad:
+                  raise SystemExit("Unexpected retired VirGL diagnostic payload: " + repr(bad))
+          PY
+            sha256sum "$output" > "$output.sha256"
+            echo "Signed $variant APK passed package, label, provider and certificate checks"
+          done
+      - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: out/app-debug-full.apk
-
-      - name: Upload Debug APK (No runtime)
+          name: MJLauncher-Experimental-Rust-alpha2-full
+          path: |
+            out/MJLauncher-Experimental-Rust-alpha2-full.apk
+            out/MJLauncher-Experimental-Rust-alpha2-full.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload signed Experimental APK (No runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-noruntime
-          path: out/app-debug-noruntime.apk
-
-      - name: Release Nightly APK
-        if: github.repository_owner == 'MojoLauncher' && github.ref_name == 'v3_openjdk'
-        uses: softprops/action-gh-release@v3
-        with:
-          name: MojoLauncher Nightly Builds
-          prerelease: true
-          tag_name: nightly
-          body: |
-            MojoLauncher nightly build.
-            Commit hash: ${{ github.sha }}
-          files: |
-            out/MojoLauncher-release.apk
-
-      - name: Upload AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release-aab
-          path: out/app-gplay.aab
-
-      - name: Upload onto the Google Play testing track
-        continue-on-error: true
-        if: github.repository_owner == 'MojoLauncher' && github.ref_name == 'v3_openjdk'
-        uses: r0adkll/upload-google-play@v1.1.5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.SERVICE_JSON }}
-          packageName: git.artdeell.mjlaunch
-          releaseFiles: out/app-gplay.aab
-          track: internal
-          inAppUpdatePriority: 5
+          name: MJLauncher-Experimental-Rust-alpha2-noruntime
+          path: |
+            out/MJLauncher-Experimental-Rust-alpha2-noruntime.apk
+            out/MJLauncher-Experimental-Rust-alpha2-noruntime.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
