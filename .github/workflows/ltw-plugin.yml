@@ -66,26 +66,65 @@ jobs:
         env:
           LTW_PLUGIN_VERSION: ${{ steps.pin.outputs.version }}
         run: gradle -p ltw-plugin assembleRelease --stacktrace
-      - name: Verify unsigned plugin payload
+      - name: Normalize native-only APK
+        shell: bash
         run: |
           set -euo pipefail
           apk=ltw-plugin/build/outputs/apk/release/ltw-plugin-release-unsigned.apk
+          test -s "$apk"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/dexdump"
+          test -x "$tools/zipalign"
+          mkdir -p unsigned
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cp "$apk" "$work/native.apk"
+          python3 - "$work/native.apk" "$tools/dexdump" <<'PY'
+          import pathlib, re, struct, subprocess, sys, tempfile, zipfile
+
+          apk, dexdump = sys.argv[1:]
+          generated = re.compile(r"Lgit/mojo/ltw/optimized/(?:R(?:\$[A-Za-z0-9_]+)*|BuildConfig);")
+          with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
+              dex_entries = [n for n in z.namelist() if n.endswith(".dex")]
+              for i, name in enumerate(dex_entries):
+                  if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", name):
+                      raise SystemExit(f"Unexpected DEX location: {name}")
+                  data = z.read(name)
+                  if len(data) < 112 or not data.startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid DEX: {name}")
+                  class_count = struct.unpack_from("<I", data, 96)[0]
+                  dex_path = pathlib.Path(tmp) / f"classes-{i}.dex"
+                  dex_path.write_bytes(data)
+                  report = subprocess.run([dexdump, str(dex_path)], check=True, capture_output=True, text=True).stdout
+                  classes = re.findall(r"^\s*Class descriptor\s*:\s*'([^']+)'\s*$", report, re.MULTILINE)
+                  print(f"{name}: {class_count} class definitions; {classes}", flush=True)
+                  if len(classes) != class_count or any(not generated.fullmatch(c) for c in classes):
+                      raise SystemExit(f"Refusing to remove unexpected executable classes in {name}")
+          if dex_entries:
+              subprocess.run(["zip", "-d", apk, *dex_entries], check=True)
+          PY
+          "$tools/zipalign" -P 16 -f 4 "$work/native.apk" unsigned/ltw-plugin-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 unsigned/ltw-plugin-unsigned.apk
+      - name: Verify unsigned plugin payload
+        run: |
+          set -euo pipefail
+          apk=unsigned/ltw-plugin-unsigned.apk
           test -s "$apk"
           python3 - "$apk" <<'PY'
           import pathlib, sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
               expected = pathlib.Path("ltw-plugin/src/main/jniLibs/arm64-v8a")
               libs = {n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
-              assert libs == {"lib/arm64-v8a/" + f.name for f in expected.glob("*.so")}
+              assert libs == {"lib/arm64-v8a/" + f.name for f in expected.glob("*.so")}, libs
               assert "lib/arm64-v8a/libltw.so" in libs
               for f in expected.glob("*.so"):
                   assert z.read("lib/arm64-v8a/" + f.name) == f.read_bytes(), f.name
-              assert not any(n.endswith(".dex") for n in z.namelist())
+              assert not any(n.endswith(".dex") for n in z.namelist()), "APK must remain native-only"
               assert "assets/LTW-LICENSE.txt" in z.namelist()
               assert "assets/LTW-SOURCE.txt" in z.namelist()
           PY
-          mkdir -p unsigned
-          cp "$apk" unsigned/ltw-plugin-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DO-NOT-INSTALL-unsigned-ltw-plugin
