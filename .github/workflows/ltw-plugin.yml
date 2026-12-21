@@ -46,6 +46,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '11'
+      - name: Test pinned LTW multidraw (host)
+        working-directory: _ltw_source
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Itests/mock_gl -Iltw/src/main/tinywrapper tests/test_multidraw.c ltw/src/main/tinywrapper/multidraw.c -o /tmp/ltw-multidraw-test
+          /tmp/ltw-multidraw-test
       - name: Build pinned LTW AAR
         working-directory: _ltw_source
         run: |
