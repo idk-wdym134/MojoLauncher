@@ -27,14 +27,14 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      # Pinned upstream LTW feat/ltwspec commit 4074865c0eeaf99d18cb58e7f345f78e3e9ae673.
-      # Android CI #99 succeeded; do not silently fall back to a different LTW.
-      - name: Get LTW (4074865)
+      # Exact LTW AAR used by official Nightly 39baabb, source b8503f8509cc8dafb6ec2b909cd4b533bc941062.
+      # Official Nightly run 49647337811 used LTW artifact 16637991275.
+      - name: Get LTW (Nightly b8503f8)
         uses: dawidd6/action-download-artifact@v6
         with:
           repo: MojoLauncher/LTW
           workflow: android.yml
-          run_id: "50552825620"
+          run_id: "49023392262"
           name: output-aar
           path: app_mojo/libs
           if_no_artifact_found: fail
