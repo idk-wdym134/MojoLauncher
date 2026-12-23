@@ -141,7 +141,7 @@ jobs:
           mkdir -p out
           for variant in full noruntime; do
             input="app_mojo/build/outputs/apk/$variant/debug/app_mojo-$variant-debug.apk"
-            output="out/MJLauncher-Experimental-alpha1.15-$variant.apk"
+            output="out/MJLauncher-Experimental-alpha1.16-$variant.apk"
             "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/mj-cert-$variant.txt"
             # New apksigner prints "V3.0 Signer:"; older tools print "Signer #1".
@@ -195,18 +195,18 @@ jobs:
       - name: Upload signed Experimental APK
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.15-full
+          name: MJLauncher-Experimental-alpha1.16-full
           path: |
-            out/MJLauncher-Experimental-alpha1.15-full.apk
-            out/MJLauncher-Experimental-alpha1.15-full.apk.sha256
+            out/MJLauncher-Experimental-alpha1.16-full.apk
+            out/MJLauncher-Experimental-alpha1.16-full.apk.sha256
           if-no-files-found: error
           retention-days: 7
       - name: Upload signed Experimental APK (No runtime)
         uses: actions/upload-artifact@v4
         with:
-          name: MJLauncher-Experimental-alpha1.15-noruntime
+          name: MJLauncher-Experimental-alpha1.16-noruntime
           path: |
-            out/MJLauncher-Experimental-alpha1.15-noruntime.apk
-            out/MJLauncher-Experimental-alpha1.15-noruntime.apk.sha256
+            out/MJLauncher-Experimental-alpha1.16-noruntime.apk
+            out/MJLauncher-Experimental-alpha1.16-noruntime.apk.sha256
           if-no-files-found: error
           retention-days: 7
