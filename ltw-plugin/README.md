@@ -12,3 +12,20 @@ Initial integration: MJLauncher Experimental Alpha 1.15. The built-in OpenLTW re
 The plugin uses the existing private permanent Experimental signing certificate, not a newly generated key, because the launcher repo already has that secured signing secret. No secret is copied to the LTW repo or committed. The plugin and launcher remain distinct package IDs, with independent app data. Signing occurs in a separate CI job from the native compilation job. If the secret is absent, signing fails rather than falling back to public debug signing.
 
 Source is pinned in source.properties; the plugin embeds the upstream LGPL license and corresponding source link. The current loader is untested on-device; package installation, EGL context creation, actual GPU rendering and performance must be verified on the target device.
+
+## Alpha 4: selectable MultiDraw mode
+
+Install Experimental Alpha 1.17 and the separately signed Alpha 4 plugin.
+Open Settings → Video and renderer → LTW Optimized MultiDraw mode.
+Choose Auto, Direct draws, Native MultiDraw, Indirect MultiDraw or Buffered/Staging.
+Restart Minecraft after changing the mode. This setting applies only to the external
+LTW Optimized renderer, not the built-in LTW renderer or other plugins.
+
+Auto preserves Alpha 3 behavior. Native and Indirect requests fall back to direct
+when the GLES driver lacks the required extension or entry points. Indirect is
+available to apps only when native `GL_EXT_multi_draw_indirect` is supported; it
+does not force the game to use its MDI path. Check the `LTWOpt Alpha 4` line for
+actual driver capabilities and fallback. Advanced users can set
+`LTW_MULTIDRAW_MODE=auto|direct|native|indirect|staging` before context creation.
+
+Source: https://github.com/idk-wdym134/LTW/blob/84e7986b4a26f2d36c7f58e9af6c5ea8a15b0862/docs/MULTIDRAW_MODES.md

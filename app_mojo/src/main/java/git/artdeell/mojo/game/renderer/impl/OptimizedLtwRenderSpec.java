@@ -17,6 +17,7 @@ import java.util.Map;
 import git.artdeell.mojo.Logger;
 import git.artdeell.mojo.R;
 import git.artdeell.mojo.game.renderer.def.Renderers;
+import git.artdeell.mojo.prefs.LauncherPreferences;
 import git.artdeell.mojo.utils.JREUtils;
 import git.artdeell.mojoexec.MojoExec;
 
@@ -103,6 +104,7 @@ public final class OptimizedLtwRenderSpec extends GLESRenderSpec.LTWRenderSpec {
         }
         // Preserve normal LTW provider selection, settings and Minecraft compatibility checks.
         super.setupEnvironment(context, envMap);
+        envMap.put("LTW_MULTIDRAW_MODE", LauncherPreferences.PREF_LTW_MULTIDRAW_MODE);
         Logger.appendToLog("[ExternalRenderer] LTW Optimized version=" + pluginVersion
                 + " package=" + PACKAGE + " signer=verified");
         Logger.appendToLog("[ExternalRenderer] Native LTW: " + nativeLibrary.getAbsolutePath());

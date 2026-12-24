@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ltw_multidraw_mode_title">LTW Optimized MultiDraw mode</string>
+    <string-array name="ltw_multidraw_mode_labels">
+        <item>Auto (recommended)</item>
+        <item>Direct draws</item>
+        <item>Native MultiDraw (direct fallback)</item>
+        <item>Indirect MultiDraw (if supported)</item>
+        <item>Buffered / Staging</item>
+    </string-array>
+    <string-array name="ltw_multidraw_mode_values" translatable="false">
+        <item>auto</item>
+        <item>direct</item>
+        <item>native</item>
+        <item>indirect</item>
+        <item>staging</item>
+    </string-array>
+</resources>
