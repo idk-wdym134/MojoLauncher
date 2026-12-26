@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 
 import git.artdeell.mojo.utils.lifecycle.ContextExecutor;
+import git.artdeell.mojo.diagnostics.AdvancedDiagnostics;
 import git.artdeell.mojo.prefs.LauncherPreferences;
 import git.artdeell.mojo.tasks.AsyncAssetManager;
 import git.artdeell.mojo.utils.FileUtils;
@@ -73,6 +74,8 @@ public class MojoApplication extends Application {
 		
 		try {
 			super.onCreate();
+			// Optional, isolated diagnostics. The existing crash handler and game logger remain unchanged.
+			AdvancedDiagnostics.startIfEnabled(this);
 			if(Tools.checkStorageRoot(this)){
 				// Implicitly initializes early constants and storage constants.
 				// Required to run the main activity properly.
@@ -97,6 +100,18 @@ public class MojoApplication extends Application {
 			ferrorIntent.setFlags(FLAG_ACTIVITY_NEW_TASK);
 			startActivity(ferrorIntent);
 		}
+	}
+
+	@Override
+	public void onTrimMemory(int level) {
+		super.onTrimMemory(level);
+		AdvancedDiagnostics.memoryEvent("onTrimMemory level=" + level);
+	}
+
+	@Override
+	public void onLowMemory() {
+		super.onLowMemory();
+		AdvancedDiagnostics.memoryEvent("onLowMemory");
 	}
 
 	@Override

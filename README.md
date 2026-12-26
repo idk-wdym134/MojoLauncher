@@ -89,3 +89,35 @@ Any code change to this repository should be submitted as a pull request. The de
 - [alsoft](https://github.com/kcat/openal-soft/) (Audio output library): [GNU Library General Public License](https://github.com/kcat/openal-soft/blob/master/COPYING) and [Modified PFFFT](https://github.com/kcat/openal-soft/blob/master/LICENSE-pffft).
 - [oboe](https://github.com/google/oboe): [Apache License 2.0](https://github.com/google/oboe/blob/main/LICENSE).
 - Thanks to [Mineskin](https://mineskin.eu/) for providing Minecraft avatars.
+
+
+## Experimental Alpha 1.2: External renderer adapter
+
+This fork adds an opt-in MobileGlues renderer to the existing renderer menu. Install the official [MobileGlues APK](https://github.com/MobileGL-Dev/MobileGlues-release/releases) separately. Only the documented official signing certificate, ARM64 ELF library, Android 8+ and a GLES 3 capable device are accepted. The launcher does not bundle MobileGlues binaries or replace OpenLTW, GL4ES, Mesa, ANGLE or Zink. The external adapter uses the existing MojoExec EGL bridge. Native loading and game rendering still require device testing.
+
+MobileGlues settings/cache use `MobileGlues/` under the launcher's game home; the exact directory is recorded in `latestlog.txt`. Shared `/sdcard/MG/config.json` settings from the plugin UI are **not automatically synchronized** in this first adapter. No broad storage permission is added. You can copy an exported `config.json` to the logged directory manually. If the plugin is removed or fails to load, choose a built-in renderer and relaunch. The launcher preserves the experimental application ID and existing signing workflow. No upstream pull request is opened.
+
+
+## Experimental Alpha 1.3: MobileGL (English Edition)
+
+Adds MobileGL as a distinct renderer alongside MobileGlues. Install the [English Edition debug APK](https://github.com/idk-wdym134/MobileGL-Android-Plugin/actions/runs/49763138964), open its UI, select Magma (DirectVulkan) or Espryt (DirectGLES), and ensure its runtime configuration is written to the shared path. In MJLauncher settings choose **Link MobileGL folder**, select Internal storage / MobileGL, then select **MobileGL (external, experimental)** in the instance renderer list. Fully restart the game after editing MobileGL settings. The launcher reads a validated snapshot of runtime.conf each launch; no all-files permission is requested. ANGLE and SFPEW are controlled by MobileGL UI, not the launcher's ANGLE switch. Old Minecraft versions require SFPEW and remain experimental.
+
+This build accepts only the four ARM64 native payloads pinned by SHA-256 from English Edition CI run 49763138964 (artifact 16983080767), because the debug signing key is public. Imported arbitrary renderer libraries are not supported. New plugin native versions require updating the reviewed hashes. The proxy uses the existing MojoExec EGL route; successful preload is not proof of functional game rendering. The private renderer-status.json is included in advanced diagnostic exports when available. The application ID, signing verification, MobileGlues and built-in renderers remain unchanged. No upstream pull request is opened.
+
+
+## Experimental Alpha 1.4: Krypton Wrapper
+
+Install [Krypton Wrapper Release 0.4.5](https://github.com/BZLZHH/NGG-FCLRendererPlugin/releases/tag/R0.4.5) separately. Restart MJLauncher and select **Krypton Wrapper (external, experimental)** in the instance renderer list. The adapter accepts the ARM64 native library and signing certificate from the inspected Release 0.4.5 APK only. It uses the system EGL/GLES driver through a dedicated EGL bridge; ANGLE is not enabled. The APK and wrapper binary are not redistributed in this repository. Native loading can fail on some Android devices and successful preload does not establish compatibility with Minecraft, Sodium or shaders. Test vanilla first. The renderer log is in `Krypton/latest.log` under the launcher game home if the wrapper creates it. If loading fails, choose another renderer and fully restart the game. Existing renderers, ControlMap, signing and application ID are unchanged. This is a fork-only experiment; no upstream pull request is opened.
+
+
+## Experimental Alpha 1.5: Krypton native fix
+
+Krypton: forwards only the exact `glVertexAttribDivisor` entry point from the existing approved Krypton plugin to system GLES3 if the wrapper does not export it. Exposes the shim through EGL/GLX lookup and the shared library's symbol table; checks for a current EGL context. Logs the resolved route in Android logcat (tag `KryptonBridge`). No OpenGL version spoofing, signing changes, arbitrary desktop GL fallback or changes to OpenLTW/MobileGL/ControlMap. This is an experimental candidate fix for the Minecraft 26.3 GUI startup abort, not a tested compatibility guarantee.
+
+## Experimental Alpha 1.10: renderer cleanup
+
+The standalone VirGL Modern experiment has been discontinued after Alpha 1.9. Its renderer, diagnostics, native build jobs and bundled diagnostic binaries have been removed. Previously saved VirGL renderer IDs resolve to OpenLTW; select and save another renderer if desired. MobileGlues, MobileGL, Krypton, built-in renderers, advanced diagnostics, ControlMap, application ID and permanent signing remain unchanged. Update using the same experimental APK variant; no reinstall or game data reset is required solely for this change. Experimental history is retained in Git.
+
+## Experimental Alpha 1.13: rollback to Alpha 1.10
+
+Alpha 1.11 Basalt Vulkan integration and Alpha 1.12 external Zink experiment have been removed. Renderer and native code are restored to Alpha 1.10 except for a compatibility mapping from the retired external Zink renderer ID to OpenLTW. Select and save your preferred existing renderer after upgrading. Built-in Zink still requires the original bundled Mesa dependency; its availability depends on CI's access to the Mesa AAR. Legacy Zink, MobileGL, MobileGlues, Krypton, ControlMap, app ID, existing data and signing remain unchanged. Alpha 1.13 is a new rollback build, not a claim of new rendering compatibility.

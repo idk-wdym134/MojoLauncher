@@ -1,0 +1,211 @@
+name: LTW Optimized Plugin CI
+
+on:
+  push:
+    branches: [feat/external-renderers]
+    paths:
+      - 'ltw-plugin/**'
+      - '.github/workflows/ltw-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read reviewed LTW source pin
+        id: pin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          props = dict(line.split("=", 1) for line in pathlib.Path("ltw-plugin/source.properties").read_text().splitlines() if line.strip())
+          commit, version = props["commit"], props["version"]
+          if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", version):
+              raise SystemExit("Invalid source pin")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("commit=" + commit, file=out)
+              print("version=" + version, file=out)
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: idk-wdym134/LTW
+          ref: ${{ steps.pin.outputs.commit }}
+          path: _ltw_source
+          persist-credentials: false
+      - name: Verify exact LTW commit
+        env:
+          LTW_COMMIT: ${{ steps.pin.outputs.commit }}
+        run: test "$(git -C _ltw_source rev-parse HEAD)" = "$LTW_COMMIT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - name: Test pinned LTW multidraw (host)
+        working-directory: _ltw_source
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Itests/mock_gl -Iltw/src/main/tinywrapper tests/test_multidraw.c ltw/src/main/tinywrapper/multidraw.c -o /tmp/ltw-multidraw-test
+          /tmp/ltw-multidraw-test
+      - name: Build pinned LTW AAR
+        working-directory: _ltw_source
+        run: |
+          chmod +x gradlew
+          ./gradlew :ltw:assembleRelease
+      - name: Stage ARM64 native payload and license
+        env:
+          LTW_COMMIT: ${{ steps.pin.outputs.commit }}
+        run: python3 ltw-plugin/stage.py _ltw_source/ltw/build/outputs/aar/ltw-release.aar _ltw_source ltw-plugin/src/main "$LTW_COMMIT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.5'
+      - name: Assemble unsigned native-only plugin
+        env:
+          LTW_PLUGIN_VERSION: ${{ steps.pin.outputs.version }}
+        run: gradle -p ltw-plugin assembleRelease --stacktrace
+      - name: Normalize native-only APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=ltw-plugin/build/outputs/apk/release/ltw-plugin-release-unsigned.apk
+          test -s "$apk"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/dexdump"
+          test -x "$tools/zipalign"
+          mkdir -p unsigned
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cp "$apk" "$work/native.apk"
+          python3 - "$work/native.apk" "$tools/dexdump" <<'PY'
+          import pathlib, re, struct, subprocess, sys, tempfile, zipfile
+
+          apk, dexdump = sys.argv[1:]
+          generated = re.compile(r"Lgit/mojo/ltw/optimized/(?:R(?:\$[A-Za-z0-9_]+)*|BuildConfig);")
+          with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory() as tmp:
+              dex_entries = [n for n in z.namelist() if n.endswith(".dex")]
+              for i, name in enumerate(dex_entries):
+                  if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", name):
+                      raise SystemExit(f"Unexpected DEX location: {name}")
+                  data = z.read(name)
+                  if len(data) < 112 or not data.startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid DEX: {name}")
+                  class_count = struct.unpack_from("<I", data, 96)[0]
+                  dex_path = pathlib.Path(tmp) / f"classes-{i}.dex"
+                  dex_path.write_bytes(data)
+                  report = subprocess.run([dexdump, str(dex_path)], check=True, capture_output=True, text=True).stdout
+                  classes = re.findall(r"^\s*Class descriptor\s*:\s*'([^']+)'\s*$", report, re.MULTILINE)
+                  print(f"{name}: {class_count} class definitions; {classes}", flush=True)
+                  if len(classes) != class_count or any(not generated.fullmatch(c) for c in classes):
+                      raise SystemExit(f"Refusing to remove unexpected executable classes in {name}")
+          if dex_entries:
+              subprocess.run(["zip", "-d", apk, *dex_entries], check=True)
+          PY
+          "$tools/zipalign" -P 16 -f 4 "$work/native.apk" unsigned/ltw-plugin-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 unsigned/ltw-plugin-unsigned.apk
+      - name: Verify unsigned plugin payload
+        run: |
+          set -euo pipefail
+          apk=unsigned/ltw-plugin-unsigned.apk
+          test -s "$apk"
+          python3 - "$apk" <<'PY'
+          import pathlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              expected = pathlib.Path("ltw-plugin/src/main/jniLibs/arm64-v8a")
+              libs = {n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
+              assert libs == {"lib/arm64-v8a/" + f.name for f in expected.glob("*.so")}, libs
+              assert "lib/arm64-v8a/libltw.so" in libs
+              for f in expected.glob("*.so"):
+                  assert z.read("lib/arm64-v8a/" + f.name) == f.read_bytes(), f.name
+              assert not any(n.endswith(".dex") for n in z.namelist()), "APK must remain native-only"
+              assert "assets/LTW-LICENSE.txt" in z.namelist()
+              assert "assets/LTW-SOURCE.txt" in z.namelist()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DO-NOT-INSTALL-unsigned-ltw-plugin
+          path: unsigned/ltw-plugin-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DO-NOT-INSTALL-unsigned-ltw-plugin
+          path: unsigned
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Permanently sign and verify plugin
+        shell: bash
+        env:
+          SIGNING_BUNDLE: ${{ secrets.MJ_EXPERIMENTAL_SIGNING_BUNDLE }}
+          EXPECTED_CERT_SHA256: "587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172"
+          EXPECTED_PACKAGE: "git.mojo.ltw.optimized"
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_BUNDLE" ]]; then
+            echo "::error::Missing permanent signing bundle. No debug-signing fallback."
+            exit 1
+          fi
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/ltw-signing.XXXXXX")"
+          trap 'rm -rf "$signing_dir"' EXIT
+          export SIGNING_DIR="$signing_dir"
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+          bundle = json.loads(os.environ["SIGNING_BUNDLE"])
+          directory = pathlib.Path(os.environ["SIGNING_DIR"])
+          password = bundle["password"]
+          if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+              raise ValueError("Invalid signing password")
+          (directory / "experimental.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+          (directory / "store-password").write_text(password + "\n")
+          (directory / "key-password").write_text(password + "\n")
+          PY
+          unset SIGNING_BUNDLE
+          keytool -exportcert -alias mjexperimental -keystore "$signing_dir/experimental.p12" -storetype PKCS12 -storepass:file "$signing_dir/store-password" -file "$signing_dir/cert.der"
+          printf '%s  %s\n' "$EXPECTED_CERT_SHA256" "$signing_dir/cert.der" | sha256sum --check
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$sdk_root"
+          tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/apksigner"
+          test -x "$tools/aapt"
+          mkdir -p out
+          output=out/LTW-Optimized-Plugin.apk
+          "$tools/apksigner" sign --ks "$signing_dir/experimental.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$signing_dir/store-password" --key-pass "file:$signing_dir/key-password" --out "$output" unsigned/ltw-plugin-unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/ltw-cert.txt"
+          grep -Fx "Number of signers: 1" "$RUNNER_TEMP/ltw-cert.txt"
+          python3 - "$RUNNER_TEMP/ltw-cert.txt" "$EXPECTED_CERT_SHA256" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          digests = re.findall(r"^.*?Signer(?: #[0-9]+|:)?\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", report, re.MULTILINE)
+          if not digests or {x.lower() for x in digests} != {sys.argv[2].lower()}:
+              raise SystemExit("Plugin certificate mismatch")
+          PY
+          "$tools/aapt" dump badging "$output" > "$RUNNER_TEMP/ltw-badging.txt"
+          grep -F "package: name='$EXPECTED_PACKAGE' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/ltw-badging.txt"
+          grep -F "'arm64-v8a'" "$RUNNER_TEMP/ltw-badging.txt"
+          unzip -tq "$output"
+          sha256sum "$output" > "$output.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LTW-Optimized-Plugin-signed
+          path: |
+            out/LTW-Optimized-Plugin.apk
+            out/LTW-Optimized-Plugin.apk.sha256
+          if-no-files-found: error
+          retention-days: 14

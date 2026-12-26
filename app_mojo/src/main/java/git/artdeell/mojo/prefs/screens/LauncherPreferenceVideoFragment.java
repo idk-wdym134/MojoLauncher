@@ -16,6 +16,7 @@ import git.artdeell.mojo.R;
 
 import git.artdeell.mojo.contracts.OpenDocumentWithExtension;
 import git.artdeell.mojo.game.renderer.RendererCache;
+import git.artdeell.mojo.game.renderer.def.Renderers;
 import git.artdeell.mojo.game.renderer.extra.GLESProvider;
 import git.artdeell.mojo.prefs.CustomSeekBarPreference;
 import git.artdeell.mojo.prefs.LauncherPreferences;
@@ -77,6 +78,11 @@ public class LauncherPreferenceVideoFragment extends LauncherPreferenceFragment 
         RendererCache list = RendererCache.getCompatibleRenderers(getContext());
         rendererListPreference.setEntries(list.rendererDisplayNames);
         rendererListPreference.setEntryValues(list.rendererIds.toArray(new String[0]));
+
+        // Global mode applies only to the separate Optimized LTW plugin, also
+        // when an instance overrides the global renderer.
+        requirePreference("ltwMultidrawMode", ListPreference.class).setVisible(
+                list.rendererIds.contains(Renderers.LTW_OPTIMIZED_RENDERER));
 
 
         Preference drivers = requirePreference("manageDrivers");

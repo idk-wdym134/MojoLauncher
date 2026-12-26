@@ -12,6 +12,14 @@
             android:icon="@drawable/ic_px_image_renderer"
             app2:useSimpleSummaryProvider="true"/>
 
+        <androidx.preference.ListPreference
+            android:key="ltwMultidrawMode"
+            android:title="@string/ltw_multidraw_mode_title"
+            android:entries="@array/ltw_multidraw_mode_labels"
+            android:entryValues="@array/ltw_multidraw_mode_values"
+            android:defaultValue="auto"
+            app2:useSimpleSummaryProvider="true"/>
+
         <androidx.preference.SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="ignoreNotch"

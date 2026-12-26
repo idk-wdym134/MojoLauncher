@@ -33,7 +33,7 @@
         android:hasFragileUserData="true"
         android:icon="@mipmap/ic_launcher"
         android:isGame="true"
-        android:label="@string/app_short_name"
+        android:label="@string/experimental_app_name"
         android:process=":launcher"
         android:resizeableActivity="true"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -41,6 +41,9 @@
         android:networkSecurityConfig="@xml/netconfig"
         android:enableOnBackInvokedCallback="false"
         tools:ignore="UnusedAttribute">
+        <activity
+            android:name=".diagnostics.DiagnosticsActivity"
+            android:exported="false" />
         <activity
             android:name=".MissingStorageActivity"
             android:exported="false" />
@@ -52,7 +55,7 @@
         <activity
             android:name=".TestStorageActivity"
             android:exported="true"
-            android:label="@string/app_short_name"
+            android:label="@string/experimental_app_name"
             android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -62,7 +65,7 @@
         </activity>
         <activity
             android:name=".LauncherActivity"
-            android:label="@string/app_short_name"
+            android:label="@string/experimental_app_name"
             android:windowSoftInputMode="adjustResize"/>
         <activity
             android:name=".ImportControlActivity"
@@ -120,7 +123,7 @@
 
         <provider
             android:name=".utils.scoped.FolderProvider"
-            android:authorities="@string/storageProviderAuthorities"
+            android:authorities="${applicationId}.scoped.gamefolder"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
@@ -140,11 +143,15 @@
     <queries>
         <package android:name="git.mojo.ffmpeg"/>
         <package android:name="git.mojo.angle"/>
+        <package android:name="com.fcl.plugin.mobileglues"/>
+        <package android:name="top.mobilegl.plugin.ui"/>
+        <package android:name="com.bzlzhh.plugin.ngg"/>
         <package android:name="git.mojo.zink"/>
         <package android:name="git.mojo.mesa"/>
         <package android:name="git.artdeell.mojo"/>
         <package android:name="git.artdeell.mojo.debug"/>
         <package android:name="git.artdeell.mojo.pub"/>
         <package android:name="git.mojo.natives"/>
+        <package android:name="git.mojo.ltw.optimized"/>
     </queries>
 </manifest>
