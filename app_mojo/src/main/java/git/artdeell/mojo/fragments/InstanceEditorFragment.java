@@ -1,6 +1,9 @@
 package git.artdeell.mojo.fragments;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.Log;
@@ -17,11 +20,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.google.gson.JsonObject;
+
+import git.artdeell.mojo.MojoApplication;
 import git.artdeell.mojo.R;
+import git.artdeell.mojo.modding.modpacks.MrpackExporter;
 import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.extra.ExtraConstants;
 import git.artdeell.mojo.extra.ExtraCore;
@@ -35,7 +44,9 @@ import git.artdeell.mojo.instances.InstanceIconProvider;
 import git.artdeell.mojo.utils.profiles.VersionSelectorDialog;
 import git.artdeell.mojo.utils.CropperUtils;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,6 +66,25 @@ public class InstanceEditorFragment extends Fragment implements CropperUtils.Cro
     private final ActivityResultLauncher<?> mCropperLauncher = CropperUtils.registerCropper(this, this);
 
     private List<String> mRenderNames;
+    private Bundle mPendingExport;
+    private Button mExportButton;
+    private boolean mExportRunning;
+    private final ActivityResultLauncher<String> mExportLauncher = registerForActivityResult(
+            new ActivityResultContracts.CreateDocument("application/x-modrinth-modpack+zip"),
+            this::onExportDestination);
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (savedInstanceState != null)
+            mPendingExport = savedInstanceState.getBundle("pending_mrpack_export");
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mPendingExport != null) outState.putBundle("pending_mrpack_export", mPendingExport);
+    }
 
     public InstanceEditorFragment(){
         super(R.layout.fragment_instance_editor);
@@ -88,6 +118,9 @@ public class InstanceEditorFragment extends Fragment implements CropperUtils.Cro
             save();
             Tools.backToMainMenu(requireActivity());
         });
+
+        mExportButton.setEnabled(!mExportRunning);
+        mExportButton.setOnClickListener(v -> chooseExportOptions());
 
         mDeleteButton.setOnClickListener(v -> {
             DeleteConfirmDialogFragment dialogFragment = new DeleteConfirmDialogFragment();
@@ -187,11 +220,96 @@ public class InstanceEditorFragment extends Fragment implements CropperUtils.Cro
         mDefaultJvmArgument = view.findViewById(R.id.vprof_editor_jre_args);
 
         mSaveButton = view.findViewById(R.id.vprof_editor_save_button);
+        mExportButton = view.findViewById(R.id.vprof_editor_export_button);
         mDeleteButton = view.findViewById(R.id.vprof_editor_delete_button);
         mControlSelectButton = view.findViewById(R.id.vprof_editor_ctrl_button);
         mVersionSelectButton = view.findViewById(R.id.vprof_editor_version_button);
         mInstanceIcon = view.findViewById(R.id.vprof_editor_instance_icon);
         mSharedDataCheckbox = view.findViewById(R.id.vprof_editor_data_checkbox_container);
+    }
+
+    private void chooseExportOptions() {
+        Instance instance = Instances.loadSelectedInstance();
+        if (instance == null || instance.sharedData || instance.installer != null) {
+            Toast.makeText(requireContext(), R.string.instance_export_unavailable,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        boolean[] choices = {false, false};
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.instance_export_mrpack)
+                .setMultiChoiceItems(new CharSequence[]{
+                        getString(R.string.instance_export_config),
+                        getString(R.string.instance_export_packs)
+                }, choices, (dialog, which, checked) -> choices[which] = checked)
+                .setPositiveButton(R.string.instance_export_next, (dialog, which) -> {
+                    Runnable launch = () -> launchExport(instance, choices);
+                    if (choices[0]) {
+                        new AlertDialog.Builder(requireContext())
+                                .setTitle(R.string.instance_export_config)
+                                .setMessage(R.string.instance_export_config_warning)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.instance_export_next, (d, w) -> launch.run())
+                                .show();
+                    } else launch.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void launchExport(Instance instance, boolean[] choices) {
+        // Only saved settings and the selected instance directory are used.
+        mPendingExport = new Bundle();
+        mPendingExport.putString("directory", instance.getGameDirectory().getAbsolutePath());
+        mPendingExport.putString("version", instance.versionId);
+        mPendingExport.putString("name", instance.name);
+        mPendingExport.putBoolean("config", choices[0]);
+        mPendingExport.putBoolean("packs", choices[1]);
+        String name = instance.name == null ? "modpack" : instance.name;
+        name = name.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (name.length() > 100) name = name.substring(0, 100);
+        mExportLauncher.launch((name.isEmpty() ? "modpack" : name) + ".mrpack");
+    }
+
+    private void onExportDestination(Uri destination) {
+        Bundle request = mPendingExport;
+        mPendingExport = null;
+        if (destination == null || request == null) return;
+        Context context = requireContext().getApplicationContext();
+        ContentResolver resolver = context.getContentResolver();
+        mExportRunning = true;
+        if (mExportButton != null) mExportButton.setEnabled(false);
+        Toast.makeText(context, R.string.instance_export_running, Toast.LENGTH_SHORT).show();
+
+        MojoApplication.sExecutorService.execute(() -> {
+            boolean opened = false;
+            try {
+                // Resolve the loader before opening the destination.
+                JsonObject dependencies = MrpackExporter.readDependencies(
+                        new File(Tools.DIR_HOME_VERSION), request.getString("version"));
+                try (OutputStream output = resolver.openOutputStream(destination, "w")) {
+                    if (output == null) throw new IOException("Cannot open export destination.");
+                    opened = true;
+                    MrpackExporter.write(new File(request.getString("directory")), request.getString("name"),
+                            dependencies, request.getBoolean("config"), request.getBoolean("packs"), output);
+                }
+                Tools.runOnUiThread(() -> Toast.makeText(context, R.string.instance_export_complete,
+                        Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                if (opened) {
+                    try {
+                        DocumentsContract.deleteDocument(resolver, destination);
+                    } catch (Exception ignored) {}
+                }
+                Tools.showErrorRemote(context, R.string.instance_export_failed, e);
+            } finally {
+                Tools.runOnUiThread(() -> {
+                    mExportRunning = false;
+                    if (getView() != null && mExportButton != null) mExportButton.setEnabled(true);
+                });
+            }
+        });
     }
 
     private void save(){

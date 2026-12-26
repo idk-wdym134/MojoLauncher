@@ -246,6 +246,13 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
     </ScrollView>
+    <com.kdt.mcgui.MineButton
+        android:id="@+id/vprof_editor_export_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/fragment_padding_medium"
+        android:layout_marginTop="@dimen/padding_medium"
+        android:text="@string/instance_export_mrpack" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

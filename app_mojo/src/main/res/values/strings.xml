@@ -566,4 +566,13 @@
     <string name="pref_clean_partfiles_subtitle">Clear partially downloaded game files. %.2f MB of space in use</string>
     <string name="clean_partfiles_wait">Clearing download cache…</string>
     <string name="warn_auth_type_missing">%s is not available, using local account</string>
+    <string name="instance_export_mrpack">Export saved instance (.mrpack)</string>
+    <string name="instance_export_config">Include mod configs</string>
+    <string name="instance_export_packs">Include resource and shader packs</string>
+    <string name="instance_export_next">Choose destination</string>
+    <string name="instance_export_config_warning">Config files may contain private information or API keys. Review them before sharing the archive. Continue only if they are safe to share.</string>
+    <string name="instance_export_unavailable">Export requires an installed instance with its own game directory.</string>
+    <string name="instance_export_running">Exporting modpack…</string>
+    <string name="instance_export_complete">Modpack exported successfully.</string>
+    <string name="instance_export_failed">Failed to export the modpack.</string>
 </resources>
