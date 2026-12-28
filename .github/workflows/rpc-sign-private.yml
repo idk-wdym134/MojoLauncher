@@ -14,11 +14,11 @@ jobs:
     timeout-minutes: 15
     env:
       STAGING_TAG: rpc-private-staging
-      INPUT_ARCHIVE: ExternalRenderers-RPC-v31-pre-sign.zip
-      EXPECTED_SHA256: '2a4a9ad6cbdc578350000ac83f8dff92b56cdfb23feae9f9c60a1e49c31bedeb'
+      INPUT_ARCHIVE: ExternalRenderers-RPC-v32-pre-sign.zip
+      EXPECTED_SHA256: 'c74f210aaa7e0416489b4cfe7fb2b3ed7466e199f3a7df30d6e1a5989b37bccb'
       EXPECTED_PACKAGE: git.artdeell.mjlaunch.experimental
       EXPECTED_CERT: '587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172'
-      EXPECTED_VERSION: '31'
+      EXPECTED_VERSION: '32'
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -84,7 +84,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rpc-output"
           for variant in full noruntime; do
             input="Experimental-RPC-pre-sign-$variant.apk"
-            output="$RUNNER_TEMP/rpc-output/MJLauncher-Experimental-alpha1.17-ExternalRenderers-RPC-v31-$variant.apk"
+            output="$RUNNER_TEMP/rpc-output/MJLauncher-Experimental-alpha1.17-ExternalRenderers-RPC-v32-$variant.apk"
             "$tools/aapt" dump badging "$input" > input-badging.txt
             grep -F "package: name='$EXPECTED_PACKAGE' " input-badging.txt
             grep -F "versionCode='$EXPECTED_VERSION'" input-badging.txt
