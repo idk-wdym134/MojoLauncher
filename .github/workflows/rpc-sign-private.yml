@@ -74,6 +74,7 @@ jobs:
           directory = pathlib.Path(os.environ["SIGN_DIR"])
           (directory / "key.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
           (directory / "password").write_text(password + "\n")
+          (directory / "key-password").write_text(password + "\n")
           PY
           unset SIGNING_BUNDLE
           keytool -exportcert -alias mjexperimental -keystore "$sign_dir/key.p12" -storetype PKCS12 -storepass:file "$sign_dir/password" -file "$sign_dir/cert.der"
@@ -87,7 +88,7 @@ jobs:
             "$tools/aapt" dump badging "$input" > input-badging.txt
             grep -F "package: name='$EXPECTED_PACKAGE' " input-badging.txt
             grep -F "versionCode='$EXPECTED_VERSION'" input-badging.txt
-            "$tools/apksigner" sign --ks "$sign_dir/key.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$sign_dir/password" --key-pass "file:$sign_dir/password" --out "$output" "$input"
+            "$tools/apksigner" sign --ks "$sign_dir/key.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$sign_dir/password" --key-pass "file:$sign_dir/key-password" --out "$output" "$input"
             "$tools/apksigner" verify --verbose --print-certs "$output" > cert.txt
             grep -Fx 'Number of signers: 1' cert.txt
             python3 - cert.txt "$EXPECTED_CERT" <<'PY'
