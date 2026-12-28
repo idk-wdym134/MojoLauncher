@@ -1,0 +1,105 @@
+name: Create encrypted Experimental signing backup
+on:
+  push:
+    branches: [build/rpc-private-staging]
+    paths:
+      - '.github/workflows/rpc-backup-key.yml'
+permissions:
+  contents: write
+jobs:
+  backup:
+    if: github.repository == 'idk-wdym134/MojoLauncher' && github.ref == 'refs/heads/build/rpc-private-staging'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install 7-Zip if needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v 7z >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends p7zip-full
+          fi
+      - name: Find the existing unpublished draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/backup-releases.json"
+          release_id="$(jq -ers '[.[][] | select(.draft == true and (any(.assets[]?; .name == "ExternalRenderers-RPC-pre-sign.zip")))] | if length == 1 then .[0].id else error("A unique unpublished RPC draft is required") end' "$RUNNER_TEMP/backup-releases.json")"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" = true
+          printf '%s\n' "$release_id" > "$RUNNER_TEMP/backup-release-id"
+      - name: Validate and encrypt the existing signing bundle
+        shell: bash
+        env:
+          SIGNING_BUNDLE: ${{ secrets.MJ_EXPERIMENTAL_SIGNING_BUNDLE }}
+          BACKUP_PASSWORD: ${{ secrets.MJ_SIGNING_BACKUP_PASSWORD }}
+          EXPECTED_CERT: '587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172'
+        run: |
+          set -euo pipefail
+          umask 077
+          secret_dir="$(mktemp -d "$RUNNER_TEMP/mj-key-backup.XXXXXX")"
+          trap 'rm -rf "$secret_dir"' EXIT
+          export SECRET_DIR="$secret_dir"
+          mkdir -m 700 "$RUNNER_TEMP/mj-encrypted-backup"
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+          bundle_raw = os.environ["SIGNING_BUNDLE"]
+          password = os.environ["BACKUP_PASSWORD"]
+          if not bundle_raw:
+              raise SystemExit("Original signing bundle is missing")
+          if len(password) < 20 or "\r" in password or "\n" in password:
+              raise SystemExit("Set a strong backup password with at least 20 characters")
+          bundle = json.loads(bundle_raw)
+          key_password = bundle["password"]
+          if not isinstance(key_password, str) or not key_password or "\n" in key_password or "\r" in key_password:
+              raise SystemExit("Invalid signing bundle")
+          root = pathlib.Path(os.environ["SECRET_DIR"])
+          (root / "MJ_EXPERIMENTAL_SIGNING_BUNDLE.json").write_bytes(bundle_raw.encode("utf-8"))
+          (root / "experimental.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+          (root / "store-password").write_text(key_password + "\n")
+          PY
+          unset SIGNING_BUNDLE
+          keytool -exportcert -alias mjexperimental -keystore "$secret_dir/experimental.p12" -storetype PKCS12 -storepass:file "$secret_dir/store-password" -file "$secret_dir/cert.der"
+          printf '%s  %s\n' "$EXPECTED_CERT" "$secret_dir/cert.der" | sha256sum --check
+          cd "$secret_dir"
+          archive="$RUNNER_TEMP/mj-encrypted-backup/MJ-Experimental-Signing-Backup.7z"
+          7z a -t7z -mhe=on "-p$BACKUP_PASSWORD" "$archive" MJ_EXPERIMENTAL_SIGNING_BUNDLE.json >/dev/null
+          7z t "-p$BACKUP_PASSWORD" "$archive" >/dev/null
+          7z l -slt "-p$BACKUP_PASSWORD" "$archive" | grep -Fx 'Encrypted = +'
+          # Check an incorrect password cannot read the encrypted header.
+          if 7z l -p__intentionally_incorrect_password_for_test__ "$archive" >/dev/null 2>&1; then
+            echo "::error::Archive header encryption verification failed"
+            exit 1
+          fi
+          # Verify byte-for-byte restoration without displaying plaintext.
+          7z x -so "-p$BACKUP_PASSWORD" "$archive" MJ_EXPERIMENTAL_SIGNING_BUNDLE.json | cmp -s - MJ_EXPERIMENTAL_SIGNING_BUNDLE.json
+          unset BACKUP_PASSWORD
+          cd "$RUNNER_TEMP/mj-encrypted-backup"
+          sha256sum MJ-Experimental-Signing-Backup.7z > MJ-Experimental-Signing-Backup.7z.sha256
+          echo "Encrypted backup and restoration verified"
+      - name: Return only encrypted backup to the unpublished draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_id="$(cat "$RUNNER_TEMP/backup-release-id")"
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          for file in "$RUNNER_TEMP/mj-encrypted-backup/MJ-Experimental-Signing-Backup.7z" "$RUNNER_TEMP/mj-encrypted-backup/MJ-Experimental-Signing-Backup.7z.sha256"; do
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" == true ]]
+            name="$(basename "$file")"
+            curl --silent --show-error --fail --request POST \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'Content-Type: application/octet-stream' \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$name" \
+              --output /dev/null
+            printf 'Saved privately to draft: %s\n' "$name"
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" = true
