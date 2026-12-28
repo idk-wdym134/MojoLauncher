@@ -1,7 +1,7 @@
 name: Sign private Experimental RPC update
 on:
   push:
-    branches: [build/rpc-private-signing]
+    branches: [build/rpc-private-staging]
     paths:
       - '.github/workflows/rpc-sign-private.yml'
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 jobs:
   sign:
-    if: github.repository == 'idk-wdym134/MojoLauncher' && github.ref == 'refs/heads/build/rpc-private-signing'
+    if: github.repository == 'idk-wdym134/MojoLauncher' && github.ref == 'refs/heads/build/rpc-private-staging'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
