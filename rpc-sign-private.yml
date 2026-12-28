@@ -1,0 +1,134 @@
+name: Sign private Experimental RPC update
+on:
+  push:
+    branches: [build/rpc-private-staging]
+    paths:
+      - '.github/workflows/rpc-sign-private.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sign:
+    if: github.repository == 'idk-wdym134/MojoLauncher' && github.ref == 'refs/heads/build/rpc-private-staging'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      STAGING_TAG: rpc-private-staging
+      INPUT_ARCHIVE: ExternalRenderers-RPC-pre-sign.zip
+      EXPECTED_SHA256: '6d32e6cb7f289324daf716e1efbd976aff4ae1c25b391962428a55a5c8d63696'
+      EXPECTED_PACKAGE: git.artdeell.mjlaunch.experimental
+      EXPECTED_CERT: '587cee24eaf0658dfed21071c0553ad654a4802e7fdc02e6acf2d40532f38172'
+      EXPECTED_VERSION: '29'
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 11076708
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install APK signing tool
+        run: sdkmanager --install 'build-tools;36.0.0'
+      - name: Get verified APK input from unpublished draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rpc-input"
+          cd "$RUNNER_TEMP/rpc-input"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          jq -s '"Draft releases visible to the workflow: " + ([.[][] | select(.draft == true)] | length | tostring)' releases.json
+          release_id="$(jq -ers --arg tag "$STAGING_TAG" --arg name "$INPUT_ARCHIVE" '[.[][] | select(.draft == true and (.tag_name == $tag or .name == $tag or any(.assets[]?; .name == $name)))] | if length == 1 then .[0].id else error("A unique draft containing the signing input is required") end' releases.json)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" = true
+          asset_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" | jq -er --arg name "$INPUT_ARCHIVE" '[.[] | select(.name == $name)] | if length == 1 then .[0].id else error("Missing input archive") end')"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > input.zip
+          printf '%s  input.zip\n' "$EXPECTED_SHA256" | sha256sum --check
+          unzip -tq input.zip
+          for variant in full noruntime; do
+            filename="Experimental-RPC-pre-sign-$variant.apk"
+            unzip -p input.zip "$filename" > "$filename"
+            unzip -p input.zip "$filename.sha256" > "$filename.sha256"
+            sha256sum --check "$filename.sha256"
+          done
+          printf '%s\n' "$release_id" > release-id
+      - name: Sign and verify with the existing Experimental signing bundle
+        shell: bash
+        env:
+          SIGNING_BUNDLE: ${{ secrets.MJ_EXPERIMENTAL_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_BUNDLE"
+          umask 077
+          sign_dir="$(mktemp -d "$RUNNER_TEMP/rpc-sign.XXXXXX")"
+          trap 'rm -rf "$sign_dir"' EXIT
+          export SIGN_DIR="$sign_dir"
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+          bundle = json.loads(os.environ["SIGNING_BUNDLE"])
+          password = bundle["password"]
+          if not isinstance(password, str) or not password or "\n" in password or "\r" in password:
+              raise ValueError("Invalid signing bundle")
+          directory = pathlib.Path(os.environ["SIGN_DIR"])
+          (directory / "key.p12").write_bytes(base64.b64decode(bundle["keystore_b64"], validate=True))
+          (directory / "password").write_text(password + "\n")
+          (directory / "key-password").write_text(password + "\n")
+          PY
+          unset SIGNING_BUNDLE
+          keytool -exportcert -alias mjexperimental -keystore "$sign_dir/key.p12" -storetype PKCS12 -storepass:file "$sign_dir/password" -file "$sign_dir/cert.der"
+          printf '%s  %s\n' "$EXPECTED_CERT" "$sign_dir/cert.der" | sha256sum --check
+          tools="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          cd "$RUNNER_TEMP/rpc-input"
+          mkdir -p "$RUNNER_TEMP/rpc-output"
+          for variant in full noruntime; do
+            input="Experimental-RPC-pre-sign-$variant.apk"
+            output="$RUNNER_TEMP/rpc-output/MJLauncher-Experimental-alpha1.17-ExternalRenderers-RPC-$variant.apk"
+            "$tools/aapt" dump badging "$input" > input-badging.txt
+            grep -F "package: name='$EXPECTED_PACKAGE' " input-badging.txt
+            grep -F "versionCode='$EXPECTED_VERSION'" input-badging.txt
+            "$tools/apksigner" sign --ks "$sign_dir/key.p12" --ks-type PKCS12 --ks-key-alias mjexperimental --ks-pass "file:$sign_dir/password" --key-pass "file:$sign_dir/key-password" --out "$output" "$input"
+            "$tools/apksigner" verify --verbose --print-certs "$output" > cert.txt
+            grep -Fx 'Number of signers: 1' cert.txt
+            python3 - cert.txt "$EXPECTED_CERT" <<'PY'
+          import pathlib, re, sys
+          report = pathlib.Path(sys.argv[1]).read_text()
+          digests = re.findall(r"^.*?Signer(?: #[0-9]+|:)?\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$", report, re.MULTILINE)
+          if not digests or {x.lower() for x in digests} != {sys.argv[2].lower()}:
+              raise SystemExit("Mismatched signing certificate")
+          print("Original Experimental certificate verified")
+          PY
+            "$tools/aapt" dump badging "$output" > output-badging.txt
+            grep -F "package: name='$EXPECTED_PACKAGE' " output-badging.txt
+            grep -F "versionCode='$EXPECTED_VERSION'" output-badging.txt
+            grep -E "^application-label:('?MJLauncher Experimental'?)$" output-badging.txt
+            "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$output" > manifest.txt
+            grep -F "$EXPECTED_PACKAGE.scoped.gamefolder" manifest.txt
+            unzip -tq "$output"
+            unzip -Z1 "$output" > entries.txt
+            grep -Fx 'lib/arm64-v8a/libdiscord_partner_sdk.so' entries.txt
+            grep -Fx 'lib/arm64-v8a/libmojo_discord_rpc.so' entries.txt
+            (cd "$RUNNER_TEMP/rpc-output" && sha256sum "$(basename "$output")" > "$(basename "$output").sha256")
+          done
+      - name: Return signed APKs to the unpublished draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_id="$(cat "$RUNNER_TEMP/rpc-input/release-id")"
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          for file in "$RUNNER_TEMP"/rpc-output/*; do
+            # Never publish or attach to a published release.
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" == true ]]
+            filename="$(basename "$file")"
+            curl --silent --show-error --fail --request POST \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'Content-Type: application/octet-stream' \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$filename" \
+              --output /dev/null
+            printf 'Saved privately to draft: %s\n' "$filename"
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" = true
