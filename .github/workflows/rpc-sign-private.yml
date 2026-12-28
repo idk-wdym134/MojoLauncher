@@ -40,7 +40,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rpc-input"
           cd "$RUNNER_TEMP/rpc-input"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
-          release_id="$(jq -ers --arg tag "$STAGING_TAG" '[.[][] | select(.tag_name == $tag and .draft == true)] | if length == 1 then .[0].id else error("A single matching draft release is required") end' releases.json)"
+          jq -s '"Draft releases visible to the workflow: " + ([.[][] | select(.draft == true)] | length | tostring)' releases.json
+          release_id="$(jq -ers --arg tag "$STAGING_TAG" --arg name "$INPUT_ARCHIVE" '[.[][] | select(.draft == true and (.tag_name == $tag or .name == $tag or any(.assets[]?; .name == $name)))] | if length == 1 then .[0].id else error("A unique draft containing the signing input is required") end' releases.json)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.draft')" = true
           asset_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" | jq -er --arg name "$INPUT_ARCHIVE" '[.[] | select(.name == $name)] | if length == 1 then .[0].id else error("Missing input archive") end')"
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > input.zip
           printf '%s  input.zip\n' "$EXPECTED_SHA256" | sha256sum --check
